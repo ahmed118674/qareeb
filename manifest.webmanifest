@@ -1,0 +1,17 @@
+{
+  "name": "قريب — طلبة حاسبات المنوفية",
+  "short_name": "قريب",
+  "description": "اعرف مين حواليك من طلبة كلية الحاسبات والذكاء الاصطناعي جامعة المنوفية بنفس سببك.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8FAFC",
+  "theme_color": "#635BFF",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
