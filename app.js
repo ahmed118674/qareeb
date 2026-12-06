@@ -23,11 +23,11 @@ function timeAgo(iso) {
   const d = Math.floor(s / 86400);
   return d === 1 ? 'امبارح' : `من ${d} أيام`;
 }
+const studentsLabel = (n) => (n === 1 ? 'طالب واحد' : n === 2 ? 'طالبين' : n <= 10 ? `${n} طلاب` : `${n} طالب`);
 const clock = (iso) => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 const greeting = () => {
   const h = new Date().getHours();
-  if (h < 12) return 'صباح الخير';
-  if (h < 18) return 'مساء الخير';
+  if (h >= 5 && h < 12) return 'صباح الخير';
   return 'مساء الخير';
 };
 
@@ -118,6 +118,14 @@ function errorState(msg, id = 'retry') {
     <div class="row"><span>${svg('x')}</span><span>${esc(msg || 'حصلت مشكلة في التحميل')}</span></div>
     <button class="btn btn-secondary btn-sm" id="${id}" style="margin-top:8px">جرب تاني</button>
   </div>`;
+}
+
+function showErr(host, msg) {
+  if (!host) return;
+  const p = document.createElement('p');
+  p.className = 'error-text';
+  p.textContent = msg;
+  host.prepend(p);
 }
 
 function chips(list, selected, attr) {
@@ -398,7 +406,7 @@ async function viewReset() {
 /* ---------- اكتشف ---------- */
 
 function personCard(p, user) {
-  const reason = reasonOf(user.reason);
+  const reason = reasonOf(p.reason || user.reason);
   const action =
     p.link === 'connected'
       ? `<a class="btn btn-secondary btn-sm" href="#/chat/${p.waveId}">${svg('chat')} افتح الشات</a>`
@@ -453,14 +461,14 @@ async function viewDiscover(user) {
         slot.innerHTML = skeletons(3);
         try {
           const people = await DB.listDiscover();
-          app.querySelector('#count').textContent = people.length ? `${people.length} طلاب` : '';
+          app.querySelector('#count').textContent = people.length ? studentsLabel(people.length) : '';
           slot.innerHTML = people.length
             ? `<div class="stack">${people.map((p) => personCard(p, user)).join('')}</div>`
             : emptyState({
                 icon: 'users',
-                title: 'لسه محدش بنفس سببك',
-                text: 'اول ما حد يدخل الكلية ويختار نفس السبب، هتلاقيه هنا.',
-                cta: 'شوف حسابك',
+                title: 'لسه مفيش حد بنفس سببك',
+                text: 'اكتشف بيوريك بس الطلبة اللي اختاروا نفس سببك. غيّر سببك تشوف ناس تانية، وأول ما حد يدخل بنفس سببك هيظهر هنا.',
+                cta: 'غيّر سببك',
                 href: '#/profile',
               });
           slot.querySelectorAll('[data-wave]').forEach((btn) =>
@@ -473,6 +481,7 @@ async function viewDiscover(user) {
               } catch (ex) {
                 btn.disabled = false;
                 btn.innerHTML = `${svg('wave')} ابعت Wave`;
+                showErr(btn.closest('.person-card') || slot, 'الـWave مابعتش. اتأكد من النت وجرب تاني.');
               }
             })
           );
@@ -544,14 +553,26 @@ async function viewConnections() {
 
           slot.querySelectorAll('[data-accept]').forEach((b) =>
             b.addEventListener('click', async () => {
-              await DB.respondWave(b.getAttribute('data-accept'), true);
-              load();
+              b.disabled = true;
+              try {
+                await DB.respondWave(b.getAttribute('data-accept'), true);
+                load();
+              } catch (ex) {
+                b.disabled = false;
+                showErr(slot, 'مش قادرين نقبل الطلب دلوقتي. جرب تاني.');
+              }
             })
           );
           slot.querySelectorAll('[data-decline]').forEach((b) =>
             b.addEventListener('click', async () => {
-              await DB.respondWave(b.getAttribute('data-decline'), false);
-              load();
+              b.disabled = true;
+              try {
+                await DB.respondWave(b.getAttribute('data-decline'), false);
+                load();
+              } catch (ex) {
+                b.disabled = false;
+                showErr(slot, 'مش قادرين نرفض الطلب دلوقتي. جرب تاني.');
+              }
             })
           );
         } catch (ex) {
@@ -644,6 +665,7 @@ async function viewChat(user, match) {
       </div>
       ${offlineBar()}
       <div class="msgs" id="msgs">${paint()}</div>
+      <p class="error-text" id="send-err" style="margin:0 16px 6px"></p>
       <form class="composer" id="c">
         <input id="m" placeholder="اكتب رسالة…" autocomplete="off" />
         <button type="submit" aria-label="ابعت">${svg('send')}</button>
@@ -660,10 +682,11 @@ async function viewChat(user, match) {
         input.value = '';
         try {
           await DB.sendMessage(chat.id, text);
+          render();
         } catch (ex) {
-          alert(ex.message);
+          const p = app.querySelector('#send-err');
+          if (p) p.textContent = 'الرسالة مابعتتش. جرب تاني.';
         }
-        render();
       });
       const count = chat.messages.length;
       poll = setInterval(async () => {
@@ -716,6 +739,7 @@ async function viewProfile(user) {
         </div></div>
         <div class="field"><label>اهتماماتك</label><div class="chips" id="ints">${chips(CONFIG.interests, user.interests || [], 'interest')}</div></div>
         <button class="btn btn-primary" type="submit">احفظ</button>
+        <p class="muted" id="save-note" style="text-align:center;min-height:18px"></p>
       </form>
       <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
       <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
@@ -746,13 +770,30 @@ async function viewProfile(user) {
       );
       app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
       app.querySelector('#visible').addEventListener('change', async (e) => {
-        await DB.updateProfile({ visible: e.target.checked });
-        render();
+        const want = e.target.checked;
+        try {
+          await DB.updateProfile({ visible: want });
+          render();
+        } catch (ex) {
+          e.target.checked = !want;
+          showErr(e.target.closest('.list-row'), 'مش قادرين نغيّر ده دلوقتي. جرب تاني.');
+        }
       });
       app.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
-        await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, interests });
-        render();
+        const btn = e.target.querySelector('button[type=submit]');
+        const note = app.querySelector('#save-note');
+        btn.disabled = true;
+        if (note) note.textContent = 'بيتحفظ…';
+        try {
+          await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, interests });
+          if (note) note.textContent = 'اتحفظ ✓';
+          btn.disabled = false;
+          setTimeout(render, 800);
+        } catch (ex) {
+          btn.disabled = false;
+          if (note) { note.textContent = 'مش قادرين نحفظ دلوقتي. جرب تاني.'; note.className = 'error-text'; }
+        }
       });
       app.querySelector('#out').addEventListener('click', async () => {
         await DB.signOut();
