@@ -137,6 +137,8 @@ const localApi = {
     setSession(null);
   },
 
+  onAuthChange() {},
+
   async resetPassword() {
     throw new Error('استرجاع كلمة السر بيشتغل على النسخة الحقيقية بس');
   },
@@ -301,6 +303,11 @@ const supabaseApi = {
 
   async signOut() {
     await client.auth.signOut();
+  },
+
+  // بيراقب تغيّر حالة الدخول (دخول، خروج، لينك استرجاع) عشان الشاشات تتحدث لوحدها.
+  onAuthChange(cb) {
+    client.auth.onAuthStateChange((event) => cb(event));
   },
 
   // بعت لينك استرجاع كلمة السر على الإيميل.
