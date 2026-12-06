@@ -281,8 +281,12 @@ async function viewSignup() {
 }
 
 async function viewLogin() {
-  const note = authNote;
-  authNote = '';
+  const qs = location.hash.split('?')[1] || '';
+  const note = /note=expired/.test(qs)
+    ? 'اللينك ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.'
+    : /note=nosession/.test(qs)
+    ? 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.'
+    : '';
   return {
     html: `<div class="screen"><div class="wrap narrow">
       <div class="appbar"><a class="btn-icon" href="#/onboarding/1">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
@@ -780,7 +784,7 @@ const routes = [
   { re: /^#\/$/, auth: false, view: viewOnboarding },
   { re: /^#\/onboarding\/([1-3])$/, auth: false, view: viewOnboarding },
   { re: /^#\/signup$/, auth: false, view: viewSignup },
-  { re: /^#\/login$/, auth: false, view: viewLogin },
+  { re: /^#\/login(\?.*)?$/, auth: false, view: viewLogin },
   { re: /^#\/reset$/, auth: false, view: viewReset },
   { re: /^#\/check-email/, auth: false, view: viewCheckEmail },
   { re: /^#\/discover$/, auth: true, view: viewDiscover },
@@ -792,7 +796,6 @@ const routes = [
 
 /* ---------- رجوع من لينك التأكيد ---------- */
 // Supabase بيرجع التوكن في الهاش (#access_token=...)، أو بيرجع خطأ لو اللينك اتستخدم قبل كده.
-let authNote = '';
 const AUTH_HASH = /(access_token|refresh_token|error_description|error_code)=/;
 const isAuthHash = () => AUTH_HASH.test(location.hash);
 
@@ -803,9 +806,8 @@ async function finishAuthLink() {
 
   if (failed) {
     // اللينك بيتستخدم مرة واحدة وبعدها بيبقى منتهي — بنوديه لتسجيل الدخول برسالة واضحة.
-    authNote = 'لينك التأكيد ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.';
     history.replaceState(null, '', location.pathname + location.search);
-    return go('#/login');
+    return go('#/login?note=expired');
   }
 
   const wasRecovery = /type=recovery/.test(location.hash);
@@ -819,8 +821,24 @@ async function finishAuthLink() {
   }
   history.replaceState(null, '', location.pathname + location.search);
   if (user) return go(wasRecovery ? '#/reset' : '#/discover');
-  authNote = 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.';
-  return go('#/login');
+  return go('#/login?note=nosession');
+}
+
+/* ---------- لينك الاسترجاع اللي بيدخل على موقعنا نفسه ---------- */
+// اللينك بيبقى ?t=<token_hash>&type=recovery على الدومين بتاعنا، فمفيش حاجة بتستهلكه
+// غير لما المتصفح بتاعه هو اللي يفتح الصفحة ويشغل الجافاسكريبت.
+async function startAuthFromQuery() {
+  const q = new URLSearchParams(location.search);
+  const t = q.get('t');
+  if (!t) return false;
+  history.replaceState(null, '', location.pathname + location.hash);
+  app.innerHTML = `<div class="screen"><div class="wrap narrow" style="text-align:center;padding:80px 0"><p class="muted">بنتأكد من اللينك…</p></div></div>`;
+  try {
+    await DB.verifyRecovery(t);
+    return go('#/reset'), true;
+  } catch (e) {
+    return go('#/login?note=expired'), true;
+  }
 }
 
 async function render() {
@@ -828,6 +846,7 @@ async function render() {
     clearInterval(poll);
     poll = null;
   }
+  if (await startAuthFromQuery()) return;
   if (isAuthHash()) return finishAuthLink();
   let user = null;
   try {
