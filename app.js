@@ -54,6 +54,10 @@ const P = {
 };
 const svg = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${P[name] || ''}</svg>`;
 
+/* علامة أحمد (AR) — نفس الملف اللي على بورتفوليو */
+const brand = (cls = '') =>
+  `<span class="brandmark ${cls}"><img class="mark mark-light" src="./logo.svg" alt="" /><img class="mark mark-dark" src="./logo-dark.svg" alt="" /></span>`;
+
 /* ============================ الوضع الليلي ============================ */
 
 const THEME_KEY = 'qareeb.theme';
@@ -337,6 +341,7 @@ async function viewDiscover(user) {
   return {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">
+        ${brand()}
         <div class="grow">
           <p class="eyebrow">${greeting()}</p>
           <h1 style="display:flex;align-items:center;gap:8px">${esc(user.name.split(' ')[0])}<svg class="ic ic-lg" viewBox="0 0 24 24" style="stroke:var(--primary);transform:rotate(-12deg)">${P.hand}</svg></h1>
@@ -398,7 +403,7 @@ async function viewDiscover(user) {
 async function viewConnections() {
   return {
     html: `<div class="screen"><div class="wrap">
-      <div class="appbar"><div class="grow"><h1 style="font-size:24px">اتصالات</h1><p class="muted">Wave واصلك، واللي بعته، والاتصالات اللي اتقبلت.</p></div></div>
+      <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">اتصالات</h1><p class="muted">Wave واصلك، واللي بعته، والاتصالات اللي اتقبلت.</p></div></div>
       ${offlineBar()}
       <div id="slot">${skeletons(2)}</div>
       ${tabbar('connections', {})}
@@ -476,7 +481,7 @@ async function viewConnections() {
 async function viewMessages() {
   return {
     html: `<div class="screen"><div class="wrap">
-      <div class="appbar"><div class="grow"><h1 style="font-size:24px">رسايل</h1></div></div>
+      <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">رسايل</h1></div></div>
       ${offlineBar()}
       <div id="slot">${skeletons(2)}</div>
       ${tabbar('messages', {})}
@@ -585,7 +590,7 @@ async function viewProfile(user) {
   const dark = isDark();
   return {
     html: `<div class="screen"><div class="wrap">
-      <div class="appbar"><div class="grow"><h1 style="font-size:24px">حسابي</h1></div>${demoBadge()}</div>
+      <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">حسابي</h1></div>${demoBadge()}</div>
       <div class="card" style="text-align:center;padding:24px">
         <div class="avatar lg" style="margin:0 auto 12px">${esc(initial(user.name))}</div>
         <h2>${esc(user.name)}</h2>
@@ -619,6 +624,7 @@ async function viewProfile(user) {
         <button class="btn btn-primary" type="submit">احفظ</button>
       </form>
       <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
+      <div class="credit">${brand('sm')}<span>تصميم وبناء أحمد ربيع</span></div>
       ${tabbar('profile', {})}
     </div></div>`,
     mount() {
