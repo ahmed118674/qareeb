@@ -137,9 +137,13 @@ const ONBOARD = [
   { icon: 'wave', title: 'Wave قبل أي كلام', text: 'مفيش رسايل من حد غريب. تبعت Wave، ولو اتقبلت الشات يفتح. بس كده.' },
 ];
 
+const ONBOARDED_KEY = 'qareeb.onboarded.v1';
+
 async function viewOnboarding(user, match) {
   // اللي داخل بحساب مش محتاج يشوف المقدمة تاني — خصوصًا بعد تأكيد الإيميل.
   if (user) return { html: `<div class="screen"><div class="wrap narrow" style="text-align:center;padding:80px 0"><p class="muted">بنتأكد من حسابك…</p></div></div>`, mount: () => go('#/discover') };
+  // اللي شاف المقدمة قبل كده على الجهاز ده، مش محتاج يشوفها تاني.
+  if (localStorage.getItem(ONBOARDED_KEY)) return { html: '', mount: () => go('#/login') };
   const step = Number((match && match[1]) || 1) - 1;
   const s = ONBOARD[Math.max(0, Math.min(2, step))];
   const last = step >= 2;
@@ -154,6 +158,10 @@ async function viewOnboarding(user, match) {
         ${last ? '<a class="btn btn-ghost" href="#/login">عندي حساب بالفعل</a>' : ''}
       </div>
     </div>`,
+    mount() {
+      // آخر خطوة معناها إنه شاف المقدمة خلاص — بنفتكرها على الجهاز.
+      if (last) localStorage.setItem(ONBOARDED_KEY, '1');
+    },
   };
 }
 
@@ -282,7 +290,9 @@ async function viewSignup() {
 
 async function viewLogin() {
   const qs = location.hash.split('?')[1] || '';
-  const note = /note=expired/.test(qs)
+  const note = /note=saved/.test(qs)
+    ? 'كلمة السر اتغيرت خلاص. سجل دخول بالكلمة الجديدة.'
+    : /note=expired/.test(qs)
     ? 'اللينك ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.'
     : /note=nosession/.test(qs)
     ? 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.'
@@ -359,9 +369,18 @@ async function viewReset() {
         if (p1 !== p2) return (err.textContent = 'الكلمتين مش زي بعض');
         try {
           await DB.updatePassword(p1);
-          go('#/discover');
+          // كلمة السر بتتغير، فالجلسة الحالية مش هتشتغل بعد كده — بنسجل خروج نظيف ونبعته يسجل دخول.
+          try {
+            await DB.signOut();
+          } catch (e) {}
+          go('#/login?note=saved');
         } catch (ex) {
-          err.textContent = ex.message || 'مش عارفين نحفظ كلمة السر، جرب تاني';
+          const m = String(ex.message || '');
+          err.textContent = /different from the old password/i.test(m)
+            ? 'كلمة السر الجديدة لازم تكون مختلفة عن القديمة.'
+            : /at least|password should be/i.test(m)
+            ? 'كلمة السر قصيرة. ٦ حروف على الأقل.'
+            : m || 'مش عارفين نحفظ كلمة السر، جرب تاني';
         }
       });
     },
