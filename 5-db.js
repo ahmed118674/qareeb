@@ -1,0 +1,398 @@
+// طبقة البيانات: كل الكلام اللي بيتكلم مع التخزين بيتكتب هنا وبس.
+// فيه نسختين:
+//   1) نسخة تجريبية بتخزن على المتصفح (localStorage) — بتشتغل من غير أي حساب.
+//   2) نسخة Supabase — بتشتغل لما تحط اللينك والمفتاح في config.js.
+// الصفحات (app.js) بتكلم نفس الدوال، فمش بتفرق معاها أنهي نسخة شغالة.
+
+import { CONFIG } from './config.js';
+
+const STORE = 'qareeb.v1';
+const SESSION = 'qareeb.session.v1';
+
+export const DEMO = !CONFIG.supabase.url || !CONFIG.supabase.anonKey;
+
+const now = () => new Date().toISOString();
+const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
+const copy = (v) => JSON.parse(JSON.stringify(v));
+const pub = (u) =>
+  u ? { id: u.id, name: u.name, email: u.email, year: u.year, reason: u.reason, faculty: u.faculty } : null;
+
+/* ==================== 1) الوضع التجريبي: البيانات على المتصفح ==================== */
+
+function seedState() {
+  const t = (m) => new Date(Date.now() - m * 60000).toISOString();
+  const base = { password: '123456', faculty: CONFIG.facultyScope };
+  const users = [
+    { id: 'u-me', name: 'أحمد ربيع', email: 'ahmed@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(600), ...base },
+    { id: 'u-mariam', name: 'مريم عبد الرحمن', email: 'mariam@example.com', year: 'الفرقة التالتة', reason: 'project', createdAt: t(500), ...base },
+    { id: 'u-youssef', name: 'يوسف شعبان', email: 'youssef@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(400), ...base },
+    { id: 'u-nour', name: 'نور هشام', email: 'nour@example.com', year: 'الفرقة التانية', reason: 'project', createdAt: t(300), ...base },
+    { id: 'u-karim', name: 'كريم فتحي', email: 'karim@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(200), ...base },
+    { id: 'u-salma', name: 'سلمى منصور', email: 'salma@example.com', year: 'الفرقة الأولى', reason: 'study', createdAt: t(150), ...base },
+    { id: 'u-tarek', name: 'طارق عبد الله', email: 'tarek@example.com', year: 'الفرقة التالتة', reason: 'meet', createdAt: t(120), ...base },
+  ];
+  const waves = [
+    { id: 'w-1', fromId: 'u-mariam', toId: 'u-me', status: 'pending', createdAt: t(90) },
+    { id: 'w-2', fromId: 'u-me', toId: 'u-youssef', status: 'accepted', createdAt: t(80) },
+    { id: 'w-3', fromId: 'u-me', toId: 'u-karim', status: 'pending', createdAt: t(30) },
+  ];
+  const messages = [
+    { id: 'm-1', waveId: 'w-2', fromId: 'u-youssef', text: 'أهلاً أحمد، شفت إنك بتشتغل على تطبيقات موبايل؟', createdAt: t(60) },
+    { id: 'm-2', waveId: 'w-2', fromId: 'u-me', text: 'أيوه، Flutter. وانت بتشتغل على إيه؟', createdAt: t(55) },
+    { id: 'm-3', waveId: 'w-2', fromId: 'u-youssef', text: 'معايا فكرة تطبيق للمذاكرة وعايز حد يشتغل معايا عليه. نتقابل في الكلية بكرة؟', createdAt: t(50) },
+  ];
+  return { users, waves, messages };
+}
+
+const lsRead = () => {
+  try {
+    return JSON.parse(localStorage.getItem(STORE));
+  } catch {
+    return null;
+  }
+};
+const lsWrite = (s) => localStorage.setItem(STORE, JSON.stringify(s));
+
+function state() {
+  let s = lsRead();
+  if (!s) {
+    s = seedState();
+    lsWrite(s);
+  }
+  return s;
+}
+const sessionId = () => localStorage.getItem(SESSION);
+const setSession = (id) =>
+  id ? localStorage.setItem(SESSION, id) : localStorage.removeItem(SESSION);
+
+function meOf(s) {
+  const id = sessionId();
+  const me = id ? s.users.find((u) => u.id === id) : null;
+  if (!me) throw new Error('لازم تدخل الأول');
+  return me;
+}
+
+const localApi = {
+  isDemo: true,
+
+  async currentUser() {
+    const s = state();
+    const id = sessionId();
+    return pub(s.users.find((u) => u.id === id) || null);
+  },
+
+  async signUp({ name, email, password, year, reason }) {
+    const s = state();
+    const mail = String(email || '').trim().toLowerCase();
+    if (s.users.some((u) => u.email === mail)) throw new Error('الإيميل ده معمول بيه حساب قبل كده');
+    const user = {
+      id: uid('u'),
+      name: String(name).trim(),
+      email: mail,
+      password,
+      year,
+      reason,
+      faculty: CONFIG.facultyScope,
+      createdAt: now(),
+    };
+    s.users.push(user);
+    lsWrite(s);
+    setSession(user.id);
+    return pub(user);
+  },
+
+  async signIn({ email, password }) {
+    const s = state();
+    const mail = String(email || '').trim().toLowerCase();
+    const user = s.users.find((u) => u.email === mail && u.password === password);
+    if (!user) throw new Error('الإيميل أو كلمة السر مش مظبوطين');
+    setSession(user.id);
+    return pub(user);
+  },
+
+  async demoSignIn() {
+    setSession('u-me');
+    return pub(state().users.find((u) => u.id === 'u-me'));
+  },
+
+  async signOut() {
+    setSession(null);
+  },
+
+  async updateProfile({ name, year, reason }) {
+    const s = state();
+    const me = meOf(s);
+    Object.assign(me, { name: name ?? me.name, year: year ?? me.year, reason: reason ?? me.reason });
+    lsWrite(s);
+    return pub(me);
+  },
+
+  async listNearby() {
+    const s = state();
+    const me = meOf(s);
+    return s.users
+      .filter((u) => u.id !== me.id && u.faculty === me.faculty && u.reason === me.reason)
+      .map((u) => {
+        const w = s.waves.find(
+          (x) => (x.fromId === me.id && x.toId === u.id) || (x.fromId === u.id && x.toId === me.id)
+        );
+        let link = 'none';
+        if (w) {
+          if (w.status === 'accepted') link = 'connected';
+          else if (w.status === 'pending') link = w.fromId === me.id ? 'sent' : 'incoming';
+        }
+        return { ...pub(u), link, waveId: w ? w.id : null };
+      });
+  },
+
+  async listWaves() {
+    const s = state();
+    const me = meOf(s);
+    const byId = (id) => pub(s.users.find((u) => u.id === id));
+    const incoming = s.waves
+      .filter((w) => w.toId === me.id && w.status === 'pending')
+      .map((w) => ({ id: w.id, user: byId(w.fromId), createdAt: w.createdAt }));
+    const outgoing = s.waves
+      .filter((w) => w.fromId === me.id && w.status === 'pending')
+      .map((w) => ({ id: w.id, user: byId(w.toId), createdAt: w.createdAt }));
+    const chats = s.waves
+      .filter((w) => w.status === 'accepted' && (w.fromId === me.id || w.toId === me.id))
+      .map((w) => {
+        const msgs = s.messages.filter((m) => m.waveId === w.id);
+        const last = msgs[msgs.length - 1];
+        return {
+          id: w.id,
+          user: byId(w.fromId === me.id ? w.toId : w.fromId),
+          lastMessage: last ? last.text : '',
+          lastAt: last ? last.createdAt : w.createdAt,
+        };
+      })
+      .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+    return { incoming, outgoing, chats };
+  },
+
+  async sendWave(toId) {
+    const s = state();
+    const me = meOf(s);
+    const exists = s.waves.some(
+      (w) => (w.fromId === me.id && w.toId === toId) || (w.fromId === toId && w.toId === me.id)
+    );
+    if (exists) return;
+    s.waves.push({ id: uid('w'), fromId: me.id, toId, status: 'pending', createdAt: now() });
+    lsWrite(s);
+  },
+
+  async respondWave(waveId, accept) {
+    const s = state();
+    const me = meOf(s);
+    const w = s.waves.find((x) => x.id === waveId && x.toId === me.id);
+    if (!w) throw new Error('الطلب ده مش موجود');
+    w.status = accept ? 'accepted' : 'declined';
+    lsWrite(s);
+  },
+
+  async getChat(waveId) {
+    const s = state();
+    const me = meOf(s);
+    const w = s.waves.find((x) => x.id === waveId);
+    if (!w || w.status !== 'accepted' || (w.fromId !== me.id && w.toId !== me.id)) return null;
+    const other = pub(s.users.find((u) => u.id === (w.fromId === me.id ? w.toId : w.fromId)));
+    const messages = s.messages
+      .filter((m) => m.waveId === waveId)
+      .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt }));
+    return { id: w.id, user: other, messages };
+  },
+
+  async sendMessage(waveId, text) {
+    const s = state();
+    const me = meOf(s);
+    const w = s.waves.find((x) => x.id === waveId);
+    if (!w || w.status !== 'accepted') throw new Error('الشات مش مفتوح');
+    s.messages.push({ id: uid('m'), waveId, fromId: me.id, text, createdAt: now() });
+    lsWrite(s);
+  },
+
+  async unreadCount() {
+    const s = state();
+    const id = sessionId();
+    return s.waves.filter((w) => w.toId === id && w.status === 'pending').length;
+  },
+};
+
+/* ==================== 2) الوضع الحقيقي: Supabase ==================== */
+
+let client = null;
+if (!DEMO) {
+  const { createClient } = await import('https://esm.sh/@supabase/supabase-js@2');
+  client = createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey);
+}
+
+async function myProfile() {
+  const { data: auth } = await client.auth.getUser();
+  if (!auth || !auth.user) return null;
+  const { data, error } = await client.from('profiles').select('*').eq('id', auth.user.id).single();
+  if (error) throw error;
+  return data;
+}
+
+const supabaseApi = {
+  isDemo: false,
+
+  async currentUser() {
+    const p = await myProfile();
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, faculty: p.faculty } : null;
+  },
+
+  async signUp({ name, email, password, year, reason }) {
+    const { data, error } = await client.auth.signUp({
+      email: String(email).trim().toLowerCase(),
+      password,
+      options: { data: { name, year, reason, faculty: CONFIG.facultyScope } },
+    });
+    if (error) throw error;
+    return data.user ? { id: data.user.id, name, email, year, reason } : null;
+  },
+
+  async signIn({ email, password }) {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: String(email).trim().toLowerCase(),
+      password,
+    });
+    if (error) throw error;
+    return data.user;
+  },
+
+  async signOut() {
+    await client.auth.signOut();
+  },
+
+  async updateProfile({ name, year, reason }) {
+    const p = await myProfile();
+    const { error } = await client
+      .from('profiles')
+      .update({ name, year, reason })
+      .eq('id', p.id);
+    if (error) throw error;
+  },
+
+  async listNearby() {
+    const me = await myProfile();
+    const { data: people, error } = await client
+      .from('profiles')
+      .select('id,name,year,reason,faculty')
+      .eq('faculty', me.faculty)
+      .eq('reason', me.reason)
+      .neq('id', me.id);
+    if (error) throw error;
+    const { data: waves } = await client
+      .from('waves')
+      .select('id,from_id,to_id,status')
+      .or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
+    return (people || []).map((u) => {
+      const w = (waves || []).find(
+        (x) => (x.from_id === me.id && x.to_id === u.id) || (x.from_id === u.id && x.to_id === me.id)
+      );
+      let link = 'none';
+      if (w) {
+        if (w.status === 'accepted') link = 'connected';
+        else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
+      }
+      return { ...u, link, waveId: w ? w.id : null };
+    });
+  },
+
+  async listWaves() {
+    const me = await myProfile();
+    const { data: waves, error } = await client
+      .from('waves')
+      .select('id,from_id,to_id,status,created_at')
+      .or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
+    if (error) throw error;
+    const ids = [...new Set((waves || []).flatMap((w) => [w.from_id, w.to_id]))];
+    const { data: people } = await client.from('profiles').select('id,name,year,reason').in('id', ids);
+    const byId = (id) => (people || []).find((p) => p.id === id) || { name: '؟' };
+    const incoming = (waves || [])
+      .filter((w) => w.to_id === me.id && w.status === 'pending')
+      .map((w) => ({ id: w.id, user: byId(w.from_id), createdAt: w.created_at }));
+    const outgoing = (waves || [])
+      .filter((w) => w.from_id === me.id && w.status === 'pending')
+      .map((w) => ({ id: w.id, user: byId(w.to_id), createdAt: w.created_at }));
+    const accepted = (waves || []).filter(
+      (w) => w.status === 'accepted' && (w.from_id === me.id || w.to_id === me.id)
+    );
+    const chats = [];
+    for (const w of accepted) {
+      const { data: msgs } = await client
+        .from('messages')
+        .select('text,created_at')
+        .eq('wave_id', w.id)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      const last = msgs && msgs[0];
+      chats.push({
+        id: w.id,
+        user: byId(w.from_id === me.id ? w.to_id : w.from_id),
+        lastMessage: last ? last.text : '',
+        lastAt: last ? last.created_at : w.created_at,
+      });
+    }
+    chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+    return { incoming, outgoing, chats };
+  },
+
+  async sendWave(toId) {
+    const me = await myProfile();
+    const { error } = await client.from('waves').insert({ from_id: me.id, to_id: toId, status: 'pending' });
+    if (error) throw error;
+  },
+
+  async respondWave(waveId, accept) {
+    const { error } = await client
+      .from('waves')
+      .update({ status: accept ? 'accepted' : 'declined' })
+      .eq('id', waveId);
+    if (error) throw error;
+  },
+
+  async getChat(waveId) {
+    const me = await myProfile();
+    const { data: w, error } = await client.from('waves').select('*').eq('id', waveId).single();
+    if (error || !w || w.status !== 'accepted') return null;
+    if (w.from_id !== me.id && w.to_id !== me.id) return null;
+    const otherId = w.from_id === me.id ? w.to_id : w.from_id;
+    const { data: other } = await client.from('profiles').select('id,name,year,reason').eq('id', otherId).single();
+    const { data: msgs } = await client
+      .from('messages')
+      .select('id,from_id,text,created_at')
+      .eq('wave_id', waveId)
+      .order('created_at');
+    return {
+      id: w.id,
+      user: other,
+      messages: (msgs || []).map((m) => ({
+        id: m.id,
+        text: m.text,
+        mine: m.from_id === me.id,
+        createdAt: m.created_at,
+      })),
+    };
+  },
+
+  async sendMessage(waveId, text) {
+    const me = await myProfile();
+    const { error } = await client.from('messages').insert({ wave_id: waveId, from_id: me.id, text });
+    if (error) throw error;
+  },
+
+  async unreadCount() {
+    const me = await myProfile();
+    const { count } = await client
+      .from('waves')
+      .select('id', { count: 'exact', head: true })
+      .eq('to_id', me.id)
+      .eq('status', 'pending');
+    return count || 0;
+  },
+};
+
+export const DB = DEMO ? localApi : supabaseApi;
