@@ -76,6 +76,18 @@ function setTheme(dark) {
 }
 applyTheme();
 
+function fitViewport() {
+  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  if (h) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', fitViewport);
+  window.visualViewport.addEventListener('scroll', fitViewport);
+}
+window.addEventListener('resize', fitViewport);
+window.addEventListener('orientationchange', fitViewport);
+fitViewport();
+
 /* ============================ مكونات مشتركة ============================ */
 
 function tabbar(active, badges = {}) {

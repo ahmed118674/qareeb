@@ -258,7 +258,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .dots i.on { background: var(--primary); width: 20px; border-radius: 999px; }
 
 /* ---------- الشات ---------- */
-.chat { display: flex; flex-direction: column; height: 100dvh; }
+.chat { display: flex; flex-direction: column; height: var(--app-h, 100dvh); min-height: 0; }
 .chat-head {
   display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4);
   background: var(--surface); border-bottom: 1px solid var(--border);
@@ -276,12 +276,12 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .bubble.me { align-self: flex-end; background: var(--primary); border-color: transparent; color: #fff; border-start-end-radius: 6px; }
 .bubble.me .t { color: rgba(255, 255, 255, .75); }
 .composer {
-  position: fixed; bottom: 0; inset-inline: 0; max-width: 480px; margin: 0 auto;
+  position: sticky; bottom: 0; z-index: 4;
   display: flex; gap: var(--s2); padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom));
   background: var(--surface); border-top: 1px solid var(--border);
 }
 .composer input {
-  flex: 1; height: 46px; padding: 0 var(--s4); border-radius: 999px; font-size: 15px;
+  flex: 1; min-width: 0; height: 46px; padding: 0 var(--s4); border-radius: 999px; font-size: 15px;
   background: var(--bg); color: var(--text); border: 1px solid var(--border);
 }
 .composer input:focus { outline: none; border-color: var(--primary); }
