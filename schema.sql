@@ -46,10 +46,28 @@ alter table public.profiles enable row level security;
 alter table public.waves    enable row level security;
 alter table public.messages enable row level security;
 
--- البروفايلات: أي مستخدم داخل يقدر يقراها، ويعدل بروفايله هو بس
+-- عمود الظهور: الطالب يقدر يخفي نفسه من اكتشف
+alter table public.profiles add column if not exists visible boolean not null default true;
+
+-- دالة صغيرة ترجع كلية وسبب اللي داخل (security definer عشان نتجنب الـrecursion)
+create or replace function public.my_scope()
+returns table(faculty text, reason text)
+language sql stable security definer set search_path = public
+as $$
+  select p.faculty, p.reason from public.profiles p where p.id = auth.uid();
+$$;
+
+-- البروفايلات: تشوف نفسك دايمًا، وغيرك بس لو في نفس الكلية ونفس السبب وهو ظاهر
 drop policy if exists "profiles readable" on public.profiles;
 create policy "profiles readable" on public.profiles
-  for select to authenticated using (true);
+  for select to authenticated using (
+    id = auth.uid()
+    or (
+      visible
+      and faculty = (select s.faculty from public.my_scope() s)
+      and reason is not distinct from (select s.reason from public.my_scope() s)
+    )
+  );
 
 drop policy if exists "profiles update own" on public.profiles;
 create policy "profiles update own" on public.profiles

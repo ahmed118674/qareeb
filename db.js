@@ -14,7 +14,7 @@ export const DEMO = !CONFIG.supabase.url || !CONFIG.supabase.anonKey;
 const now = () => new Date().toISOString();
 const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
 const pub = (u) =>
-  u ? { id: u.id, name: u.name, email: u.email, year: u.year, reason: u.reason, interests: u.interests || [], faculty: u.faculty } : null;
+  u ? { id: u.id, name: u.name, email: u.email, year: u.year, reason: u.reason, interests: u.interests || [], faculty: u.faculty, visible: u.visible !== false } : null;
 
 // نسبة التوافق: نفس السبب + نفس السنة + اهتمامات مشتركة.
 // مفيش ذكاء اصطناعي هنا، دي حسبة بسيطة وثابتة تقدر تشرحها لأي حد.
@@ -103,12 +103,20 @@ const localApi = {
     if (s.users.some((u) => u.email === mail)) throw new Error('الإيميل ده معمول بيه حساب قبل كده');
     const user = {
       id: uid('u'), name: String(name).trim(), email: mail, password, year, reason,
-      interests: interests || [], near: 'في نفس الكلية', faculty: CONFIG.facultyScope, createdAt: now(),
+      interests: interests || [], near: 'في نفس الكلية', faculty: CONFIG.facultyScope, visible: true, createdAt: now(),
     };
     s.users.push(user);
     lsWrite(s);
     setSession(user.id);
-    return pub(user);
+    return { user: pub(user), session: { demo: true } };
+  },
+
+  async resendConfirmation() {
+    // النسخة التجريبية مش بتبعت إيميلات
+  },
+
+  async hasSession() {
+    return true;
   },
 
   async signIn({ email, password }) {
@@ -129,13 +137,14 @@ const localApi = {
     setSession(null);
   },
 
-  async updateProfile({ name, year, reason, interests }) {
+  async updateProfile({ name, year, reason, interests, visible }) {
     const s = state();
     const me = meOf(s);
     Object.assign(me, {
       name: name ?? me.name, year: year ?? me.year,
       reason: reason ?? me.reason, interests: interests ?? me.interests,
     });
+    if (typeof visible === 'boolean') me.visible = visible;
     lsWrite(s);
     return pub(me);
   },
@@ -144,7 +153,7 @@ const localApi = {
     const s = state();
     const me = meOf(s);
     return s.users
-      .filter((u) => u.id !== me.id && u.faculty === me.faculty && u.reason === me.reason)
+      .filter((u) => u.id !== me.id && u.faculty === me.faculty && u.reason === me.reason && u.visible !== false)
       .map((u) => {
         const w = s.waves.find((x) => (x.fromId === me.id && x.toId === u.id) || (x.fromId === u.id && x.toId === me.id));
         let link = 'none';
@@ -263,7 +272,17 @@ const supabaseApi = {
       options: { data: { name, year, reason, interests, faculty: CONFIG.facultyScope } },
     });
     if (error) throw error;
-    return data.user;
+    return { user: data.user, session: data.session };
+  },
+
+  async resendConfirmation(email) {
+    const { error } = await client.auth.resend({ type: 'signup', email: String(email).trim().toLowerCase() });
+    if (error) throw error;
+  },
+
+  async hasSession() {
+    const { data } = await client.auth.getSession();
+    return !!(data && data.session);
   },
 
   async signIn({ email, password }) {
@@ -276,9 +295,11 @@ const supabaseApi = {
     await client.auth.signOut();
   },
 
-  async updateProfile({ name, year, reason, interests }) {
+  async updateProfile({ name, year, reason, interests, visible }) {
     const p = await myProfile();
-    const { error } = await client.from('profiles').update({ name, year, reason, interests }).eq('id', p.id);
+    const patch = { name, year, reason, interests };
+    if (typeof visible === 'boolean') patch.visible = visible;
+    const { error } = await client.from('profiles').update(patch).eq('id', p.id);
     if (error) throw error;
   },
 
@@ -286,7 +307,7 @@ const supabaseApi = {
     const me = await myProfile();
     const { data: people, error } = await client
       .from('profiles').select('id,name,year,reason,interests,faculty')
-      .eq('faculty', me.faculty).eq('reason', me.reason).neq('id', me.id);
+      .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id);
     if (error) throw error;
     const { data: waves } = await client.from('waves').select('id,from_id,to_id,status').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
     return (people || [])

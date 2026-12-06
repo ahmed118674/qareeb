@@ -252,8 +252,9 @@ async function viewSignup() {
           if (!data.reason) return (err.textContent = 'اختار انت هنا ليه');
           if (data.interests.length < 2) return (err.textContent = 'اختار اهتمامين على الأقل');
           try {
-            await DB.signUp(data);
-            return go('#/discover');
+            const res = await DB.signUp(data);
+            if (res && res.session) return go('#/discover');
+            return go('#/check-email?email=' + encodeURIComponent(data.email));
           } catch (ex) {
             return (err.textContent = ex.message || 'حصلت مشكلة، جرب تاني');
           }
@@ -606,6 +607,10 @@ async function viewProfile(user) {
       <div class="section-title"><h3>الإعدادات</h3></div>
       <div class="list">
         <div class="list-row">
+          <div class="grow"><div style="font-weight:600">ظاهر في اكتشف</div><div class="muted">لو قفلته، مش هتظهر لحد</div></div>
+          <label class="switch"><input type="checkbox" id="visible" ${user.visible !== false ? 'checked' : ''} /><span></span></label>
+        </div>
+        <div class="list-row">
           <div class="grow"><div style="font-weight:600">الوضع الليلي</div><div class="muted">مريح للعين بالليل</div></div>
           <label class="switch"><input type="checkbox" id="theme" ${dark ? 'checked' : ''} /><span></span></label>
         </div>
@@ -651,6 +656,10 @@ async function viewProfile(user) {
         })
       );
       app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
+      app.querySelector('#visible').addEventListener('change', async (e) => {
+        await DB.updateProfile({ visible: e.target.checked });
+        render();
+      });
       app.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
         await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, interests });
@@ -664,6 +673,49 @@ async function viewProfile(user) {
   };
 }
 
+/* ---------- شوف إيميلك ---------- */
+
+async function viewCheckEmail() {
+  const q = (location.hash.split('?')[1] || '');
+  const email = decodeURIComponent((q.match(/email=([^&]*)/) || [, ''])[1] || '');
+  const mailIcon = `<svg class="ic ic-lg" viewBox="0 0 24 24" style="stroke:var(--primary)"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>`;
+  return {
+    html: `<div class="screen"><div class="wrap narrow">
+      <div class="appbar"><a class="btn-icon" href="#/onboarding/1">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">شوف إيميلك</h1></div></div>
+      <div class="card" style="text-align:center;padding:24px">
+        <div class="avatar lg" style="margin:0 auto 12px">${mailIcon}</div>
+        <h2>بعتنالك لينك تأكيد</h2>
+        <p class="muted">افتح الإيميل اللي بعتناه على <span dir="ltr" style="font-weight:600">${esc(email)}</span> واضغط على لينك التأكيد، وبعدين ارجع هنا.</p>
+        <p class="muted" style="margin-top:8px">مش لاقيه؟ بص في الـSpam.</p>
+      </div>
+      <div class="stack" style="margin-top:16px">
+        <button class="btn btn-primary" id="check">أنا أكدت، جرب تاني</button>
+        <button class="btn btn-ghost" id="resend">ابعتهولي تاني</button>
+      </div>
+      <p class="error-text" id="err"></p>
+    </div></div>`,
+    mount() {
+      const err = app.querySelector('#err');
+      app.querySelector('#check').addEventListener('click', async () => {
+        err.textContent = '';
+        if (await DB.hasSession()) return go('#/discover');
+        err.textContent = 'لسه موصلناش تأكيد. افتح اللينك اللي في الإيميل وجرب تاني.';
+      });
+      app.querySelector('#resend').addEventListener('click', async () => {
+        err.textContent = '';
+        try {
+          await DB.resendConfirmation(email);
+          err.style.color = 'var(--primary)';
+          err.textContent = 'بعتناه تاني. بص في الإيميل (وفي الـSpam).';
+        } catch (ex) {
+          err.style.color = '';
+          err.textContent = ex.message || 'مش قادرين نبعت تاني دلوقتي، جرب بعد شوية.';
+        }
+      });
+    },
+  };
+}
+
 /* ============================ الراوتر ============================ */
 
 const routes = [
@@ -671,6 +723,7 @@ const routes = [
   { re: /^#\/onboarding\/([1-3])$/, auth: false, view: viewOnboarding },
   { re: /^#\/signup$/, auth: false, view: viewSignup },
   { re: /^#\/login$/, auth: false, view: viewLogin },
+  { re: /^#\/check-email/, auth: false, view: viewCheckEmail },
   { re: /^#\/discover$/, auth: true, view: viewDiscover },
   { re: /^#\/connections$/, auth: true, view: viewConnections },
   { re: /^#\/messages$/, auth: true, view: viewMessages },
