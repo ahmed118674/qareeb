@@ -13,17 +13,28 @@ export const CONFIG = {
 
   // "انت هنا ليه؟" — الأربع اختيارات الأساسية
   reasons: [
-    { id: 'study', label: 'أذاكر', emoji: '📚' },
-    { id: 'meet', label: 'أتعرف على ناس', emoji: '🤝' },
-    { id: 'project', label: 'أعمل مشروع', emoji: '💻' },
-    { id: 'partner', label: 'ألاقي حد أشتغل معاه', emoji: '🚀' },
+    { id: 'study', label: 'أذاكر', icon: 'book' },
+    { id: 'meet', label: 'أتعرف على ناس', icon: 'people' },
+    { id: 'project', label: 'أعمل مشروع', icon: 'code' },
+    { id: 'partner', label: 'ألاقي حد أشتغل معاه', icon: 'link' },
+  ],
+
+  // الاهتمامات — بيختار منها ٢ لـ ٤
+  interests: [
+    'Flutter', 'Web', 'ذكاء اصطناعي', 'Data', 'UI/UX',
+    'بايثون', 'جافاسكريبت', 'أمن سيبراني', 'روبوتات', 'ستارت أب',
+    'مسابقات', 'تصميم', 'كتابة', 'قراءة',
+  ],
+
+  // أسماء التابات الأربعة
+  tabs: [
+    { id: 'discover', label: 'اكتشف', href: '#/discover', icon: 'compass' },
+    { id: 'connections', label: 'اتصالات', href: '#/connections', icon: 'users' },
+    { id: 'messages', label: 'رسايل', href: '#/messages', icon: 'chat' },
+    { id: 'profile', label: 'حسابي', href: '#/profile', icon: 'user' },
   ],
 
   // قاعدة البيانات (Supabase).
   // سيبها فاضية = التطبيق يشتغل تجريبي على المتصفح بس.
-  // أول ما تحط اللينك والمفتاح، هيشتغل بقاعدة بيانات حقيقية.
-  supabase: {
-    url: '',
-    anonKey: '',
-  },
+  supabase: { url: '', anonKey: '' },
 };
