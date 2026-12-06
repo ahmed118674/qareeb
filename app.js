@@ -77,7 +77,7 @@ function setTheme(dark) {
 applyTheme();
 
 function fitViewport() {
-  const h = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+  const h = Math.min(window.visualViewport ? window.visualViewport.height : window.innerHeight, window.innerHeight);
   if (h) document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
 }
 if (window.visualViewport) {
