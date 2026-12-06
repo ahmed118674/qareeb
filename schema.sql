@@ -10,6 +10,7 @@ create table if not exists public.profiles (
   email      text,
   year       text,
   reason     text,
+  interests  text[] not null default '{}',
   faculty    text not null default 'cai-menoufia',
   created_at timestamptz not null default now()
 );
@@ -103,13 +104,14 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
-  insert into public.profiles (id, name, email, year, reason, faculty)
+  insert into public.profiles (id, name, email, year, reason, interests, faculty)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'name', ''),
     new.email,
     new.raw_user_meta_data->>'year',
     new.raw_user_meta_data->>'reason',
+    coalesce((select array_agg(value) from jsonb_array_elements_text(new.raw_user_meta_data->'interests')), '{}'),
     coalesce(new.raw_user_meta_data->>'faculty', 'cai-menoufia')
   );
   return new;
