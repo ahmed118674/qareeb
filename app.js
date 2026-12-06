@@ -309,7 +309,7 @@ function personCard(p, user) {
     p.link === 'connected'
       ? `<a class="btn btn-secondary btn-sm" href="#/chat/${p.waveId}">${svg('chat')} افتح الشات</a>`
       : p.link === 'sent'
-      ? `<button class="btn btn-secondary btn-sm" disabled>اتبعت ✓</button>`
+      ? `<button class="btn btn-secondary btn-sm" disabled>${svg('check')} اتبعت</button>`
       : p.link === 'incoming'
       ? `<a class="btn btn-secondary btn-sm" href="#/connections">واردلك Wave</a>`
       : `<button class="btn btn-primary btn-sm" data-wave="${p.id}">${svg('wave')} Wave</button>`;
@@ -425,7 +425,7 @@ async function viewConnections() {
                         w,
                         `<div class="row" style="gap:6px">
                           <button class="btn btn-primary btn-sm" data-accept="${w.id}">اقبل</button>
-                          <button class="btn btn-secondary btn-sm" data-decline="${w.id}">لأ</button>
+                          <button class="btn btn-secondary btn-sm" data-decline="${w.id}">رفض</button>
                         </div>`
                       )
                     )
