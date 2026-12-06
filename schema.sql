@@ -49,6 +49,9 @@ alter table public.messages enable row level security;
 -- عمود الظهور: الطالب يقدر يخفي نفسه من اكتشف
 alter table public.profiles add column if not exists visible boolean not null default true;
 
+-- هل المستخدم شاف مقدمة التطبيق؟ بيخليها تظهر مرة واحدة بس.
+alter table public.profiles add column if not exists onboarded boolean not null default false;
+
 -- دالة صغيرة ترجع كلية وسبب اللي داخل (security definer عشان نتجنب الـrecursion)
 create or replace function public.my_scope()
 returns table(faculty text, reason text)
@@ -122,7 +125,7 @@ language plpgsql
 security definer set search_path = public
 as $$
 begin
-  insert into public.profiles (id, name, email, year, reason, interests, faculty)
+  insert into public.profiles (id, name, email, year, reason, interests, faculty, onboarded)
   values (
     new.id,
     coalesce(new.raw_user_meta_data->>'name', ''),
@@ -130,7 +133,8 @@ begin
     new.raw_user_meta_data->>'year',
     new.raw_user_meta_data->>'reason',
     coalesce((select array_agg(value) from jsonb_array_elements_text(new.raw_user_meta_data->'interests')), '{}'),
-    coalesce(new.raw_user_meta_data->>'faculty', 'cai-menoufia')
+    coalesce(new.raw_user_meta_data->>'faculty', 'cai-menoufia'),
+    true
   );
   return new;
 end;
