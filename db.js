@@ -139,6 +139,10 @@ const localApi = {
 
   onAuthChange() {},
 
+  async verifyRecovery() {
+    throw new Error('لينك الاسترجاع بيشتغل على النسخة الحقيقية بس');
+  },
+
   async resetPassword() {
     throw new Error('استرجاع كلمة السر بيشتغل على النسخة الحقيقية بس');
   },
@@ -316,6 +320,13 @@ const supabaseApi = {
       redirectTo: location.origin + '/',
     });
     if (error) throw error;
+  },
+
+  // بيتحقق من التوكن اللي في لينك الاسترجاع ويفتح جلسة.
+  async verifyRecovery(tokenHash) {
+    const { data, error } = await client.auth.verifyOtp({ type: 'recovery', token_hash: tokenHash });
+    if (error) throw error;
+    return data;
   },
 
   // بعد ما يفتح لينك الاسترجاع، بيحط كلمة سر جديدة.
