@@ -292,18 +292,72 @@ async function viewLogin() {
         <p class="error-text" id="err">${esc(note)}</p>
         <button class="btn btn-primary" type="submit">ادخل</button>
       </form>
-      <p class="muted" style="text-align:center;margin-top:16px">لسه معندكش حساب؟ <a href="#/signup" style="color:var(--primary);font-weight:600">اعمل واحد</a></p>
+      <p class="muted" style="text-align:center;margin-top:16px"><a href="#" id="forgot" style="color:var(--primary);font-weight:600">نسيت كلمة السر؟</a></p>
+      <p class="muted" style="text-align:center;margin-top:8px">لسه معندكش حساب؟ <a href="#/signup" style="color:var(--primary);font-weight:600">اعمل واحد</a></p>
+    </div></div>`,
+    mount() {
+      app.querySelector('#forgot').addEventListener('click', async (e) => {
+        e.preventDefault();
+        const err = app.querySelector('#err');
+        err.textContent = '';
+        const email = app.querySelector('#email').value.trim();
+        if (!email) return (err.textContent = 'اكتب إيميلك الأول في الخانة فوق وبعدين اضغط نسيت كلمة السر');
+        try {
+          await DB.resetPassword(email);
+          err.style.color = 'var(--primary)';
+          err.textContent = 'بعتنالك لينك على إيميلك تختار بيه كلمة سر جديدة.';
+        } catch (ex) {
+          const m = String(ex.message || '');
+          err.textContent = /rate limit/i.test(m)
+            ? 'الموقع مش بيقدر يبعت إيميلات دلوقتي. جرب تاني بعد شوية.'
+            : m || 'مش عارفين نبعت اللينك، جرب تاني';
+        }
+      });
+      app.querySelector('#f').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = app.querySelector('#err');
+        err.textContent = '';
+        err.style.color = '';
+        try {
+          await DB.signIn({ email: app.querySelector('#email').value.trim(), password: app.querySelector('#pass').value });
+          go('#/discover');
+        } catch (ex) {
+          err.textContent = ex.message || 'مش عارفين ندخلك، جرب تاني';
+        }
+      });
+    },
+  };
+}
+
+/* ---------- كلمة سر جديدة ---------- */
+
+async function viewReset() {
+  return {
+    html: `<div class="screen"><div class="wrap narrow">
+      <div class="appbar"><a class="btn-icon" href="#/login">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">كلمة سر جديدة</h1></div></div>
+      <div class="card"><p class="muted" style="margin:0">اختار كلمة سر جديدة لحسابك، ٦ حروف على الأقل.</p></div>
+      <form class="form" id="f" style="margin-top:16px">
+        <div class="field"><label>كلمة السر الجديدة</label><input id="p1" type="password" dir="ltr" autocomplete="new-password" placeholder="٦ حروف على الأقل" /></div>
+        <div class="field"><label>اكتبها تاني</label><input id="p2" type="password" dir="ltr" autocomplete="new-password" /></div>
+        <p class="error-text" id="err"></p>
+        <button class="btn btn-primary" type="submit">احفظ كلمة السر</button>
+      </form>
+      <p class="muted" style="text-align:center;margin-top:16px"><a href="#/login" style="color:var(--primary);font-weight:600">رجوع لتسجيل الدخول</a></p>
     </div></div>`,
     mount() {
       app.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
         const err = app.querySelector('#err');
         err.textContent = '';
+        const p1 = app.querySelector('#p1').value;
+        const p2 = app.querySelector('#p2').value;
+        if (p1.length < 6) return (err.textContent = 'كلمة السر لازم ٦ حروف على الأقل');
+        if (p1 !== p2) return (err.textContent = 'الكلمتين مش زي بعض');
         try {
-          await DB.signIn({ email: app.querySelector('#email').value.trim(), password: app.querySelector('#pass').value });
+          await DB.updatePassword(p1);
           go('#/discover');
         } catch (ex) {
-          err.textContent = ex.message || 'مش عارفين ندخلك، جرب تاني';
+          err.textContent = ex.message || 'مش عارفين نحفظ كلمة السر، جرب تاني';
         }
       });
     },
@@ -727,6 +781,7 @@ const routes = [
   { re: /^#\/onboarding\/([1-3])$/, auth: false, view: viewOnboarding },
   { re: /^#\/signup$/, auth: false, view: viewSignup },
   { re: /^#\/login$/, auth: false, view: viewLogin },
+  { re: /^#\/reset$/, auth: false, view: viewReset },
   { re: /^#\/check-email/, auth: false, view: viewCheckEmail },
   { re: /^#\/discover$/, auth: true, view: viewDiscover },
   { re: /^#\/connections$/, auth: true, view: viewConnections },
@@ -761,8 +816,9 @@ async function finishAuthLink() {
       user = await DB.currentUser();
     } catch (e) {}
   }
+  const isRecovery = /type=recovery/.test(location.hash);
   history.replaceState(null, '', location.pathname + location.search);
-  if (user) return go('#/discover');
+  if (user) return go(isRecovery ? '#/reset' : '#/discover');
   authNote = 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.';
   return go('#/login');
 }

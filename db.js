@@ -137,6 +137,14 @@ const localApi = {
     setSession(null);
   },
 
+  async resetPassword() {
+    throw new Error('استرجاع كلمة السر بيشتغل على النسخة الحقيقية بس');
+  },
+
+  async updatePassword() {
+    throw new Error('تغيير كلمة السر بيشتغل على النسخة الحقيقية بس');
+  },
+
   async updateProfile({ name, year, reason, interests, visible }) {
     const s = state();
     const me = meOf(s);
@@ -293,6 +301,20 @@ const supabaseApi = {
 
   async signOut() {
     await client.auth.signOut();
+  },
+
+  // بعت لينك استرجاع كلمة السر على الإيميل.
+  async resetPassword(email) {
+    const { error } = await client.auth.resetPasswordForEmail(String(email).trim().toLowerCase(), {
+      redirectTo: location.origin + '/',
+    });
+    if (error) throw error;
+  },
+
+  // بعد ما يفتح لينك الاسترجاع، بيحط كلمة سر جديدة.
+  async updatePassword(password) {
+    const { error } = await client.auth.updateUser({ password });
+    if (error) throw error;
   },
 
   async updateProfile({ name, year, reason, interests, visible }) {
