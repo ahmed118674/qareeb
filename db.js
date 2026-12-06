@@ -13,9 +13,20 @@ export const DEMO = !CONFIG.supabase.url || !CONFIG.supabase.anonKey;
 
 const now = () => new Date().toISOString();
 const uid = (p) => `${p}-${Math.random().toString(36).slice(2, 9)}`;
-const copy = (v) => JSON.parse(JSON.stringify(v));
 const pub = (u) =>
-  u ? { id: u.id, name: u.name, email: u.email, year: u.year, reason: u.reason, faculty: u.faculty } : null;
+  u ? { id: u.id, name: u.name, email: u.email, year: u.year, reason: u.reason, interests: u.interests || [], faculty: u.faculty } : null;
+
+// نسبة التوافق: نفس السبب + نفس السنة + اهتمامات مشتركة.
+// مفيش ذكاء اصطناعي هنا، دي حسبة بسيطة وثابتة تقدر تشرحها لأي حد.
+export function compatOf(me, other) {
+  if (!me || !other) return 0;
+  let score = 52;
+  if (other.reason === me.reason) score += 14;
+  if (other.year === me.year) score += 8;
+  const shared = (other.interests || []).filter((i) => (me.interests || []).includes(i)).length;
+  score += Math.min(shared, 3) * 8;
+  return Math.min(97, score);
+}
 
 /* ==================== 1) الوضع التجريبي: البيانات على المتصفح ==================== */
 
@@ -23,13 +34,20 @@ function seedState() {
   const t = (m) => new Date(Date.now() - m * 60000).toISOString();
   const base = { password: '123456', faculty: CONFIG.facultyScope };
   const users = [
-    { id: 'u-me', name: 'أحمد ربيع', email: 'ahmed@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(600), ...base },
-    { id: 'u-mariam', name: 'مريم عبد الرحمن', email: 'mariam@example.com', year: 'الفرقة التالتة', reason: 'project', createdAt: t(500), ...base },
-    { id: 'u-youssef', name: 'يوسف شعبان', email: 'youssef@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(400), ...base },
-    { id: 'u-nour', name: 'نور هشام', email: 'nour@example.com', year: 'الفرقة التانية', reason: 'project', createdAt: t(300), ...base },
-    { id: 'u-karim', name: 'كريم فتحي', email: 'karim@example.com', year: 'الفرقة الرابعة', reason: 'project', createdAt: t(200), ...base },
-    { id: 'u-salma', name: 'سلمى منصور', email: 'salma@example.com', year: 'الفرقة الأولى', reason: 'study', createdAt: t(150), ...base },
-    { id: 'u-tarek', name: 'طارق عبد الله', email: 'tarek@example.com', year: 'الفرقة التالتة', reason: 'meet', createdAt: t(120), ...base },
+    { id: 'u-me', name: 'أحمد ربيع', email: 'ahmed@example.com', year: 'الفرقة الرابعة', reason: 'project',
+      interests: ['Flutter', 'ذكاء اصطناعي', 'ستارت أب'], near: 'قريب جدًا', createdAt: t(600), ...base },
+    { id: 'u-mariam', name: 'مريم عبد الرحمن', email: 'mariam@example.com', year: 'الفرقة التالتة', reason: 'project',
+      interests: ['UI/UX', 'Web', 'ستارت أب'], near: 'قريب', createdAt: t(500), ...base },
+    { id: 'u-youssef', name: 'يوسف شعبان', email: 'youssef@example.com', year: 'الفرقة الرابعة', reason: 'project',
+      interests: ['Flutter', 'Data', 'مسابقات'], near: 'في نفس الكلية', createdAt: t(400), ...base },
+    { id: 'u-nour', name: 'نور هشام', email: 'nour@example.com', year: 'الفرقة التانية', reason: 'project',
+      interests: ['بايثون', 'ذكاء اصطناعي', 'قراءة'], near: 'قريب', createdAt: t(300), ...base },
+    { id: 'u-karim', name: 'كريم فتحي', email: 'karim@example.com', year: 'الفرقة الرابعة', reason: 'project',
+      interests: ['جافاسكريبت', 'Web', 'ستارت أب'], near: 'قريب جدًا', createdAt: t(200), ...base },
+    { id: 'u-salma', name: 'سلمى منصور', email: 'salma@example.com', year: 'الفرقة الأولى', reason: 'study',
+      interests: ['بايثون', 'قراءة'], near: 'في نفس الكلية', createdAt: t(150), ...base },
+    { id: 'u-tarek', name: 'طارق عبد الله', email: 'tarek@example.com', year: 'الفرقة التالتة', reason: 'meet',
+      interests: ['روبوتات', 'مسابقات'], near: 'قريب', createdAt: t(120), ...base },
   ];
   const waves = [
     { id: 'w-1', fromId: 'u-mariam', toId: 'u-me', status: 'pending', createdAt: t(90) },
@@ -62,8 +80,7 @@ function state() {
   return s;
 }
 const sessionId = () => localStorage.getItem(SESSION);
-const setSession = (id) =>
-  id ? localStorage.setItem(SESSION, id) : localStorage.removeItem(SESSION);
+const setSession = (id) => (id ? localStorage.setItem(SESSION, id) : localStorage.removeItem(SESSION));
 
 function meOf(s) {
   const id = sessionId();
@@ -77,23 +94,16 @@ const localApi = {
 
   async currentUser() {
     const s = state();
-    const id = sessionId();
-    return pub(s.users.find((u) => u.id === id) || null);
+    return pub(s.users.find((u) => u.id === sessionId()) || null);
   },
 
-  async signUp({ name, email, password, year, reason }) {
+  async signUp({ name, email, password, year, reason, interests }) {
     const s = state();
     const mail = String(email || '').trim().toLowerCase();
     if (s.users.some((u) => u.email === mail)) throw new Error('الإيميل ده معمول بيه حساب قبل كده');
     const user = {
-      id: uid('u'),
-      name: String(name).trim(),
-      email: mail,
-      password,
-      year,
-      reason,
-      faculty: CONFIG.facultyScope,
-      createdAt: now(),
+      id: uid('u'), name: String(name).trim(), email: mail, password, year, reason,
+      interests: interests || [], near: 'في نفس الكلية', faculty: CONFIG.facultyScope, createdAt: now(),
     };
     s.users.push(user);
     lsWrite(s);
@@ -119,64 +129,68 @@ const localApi = {
     setSession(null);
   },
 
-  async updateProfile({ name, year, reason }) {
+  async updateProfile({ name, year, reason, interests }) {
     const s = state();
     const me = meOf(s);
-    Object.assign(me, { name: name ?? me.name, year: year ?? me.year, reason: reason ?? me.reason });
+    Object.assign(me, {
+      name: name ?? me.name, year: year ?? me.year,
+      reason: reason ?? me.reason, interests: interests ?? me.interests,
+    });
     lsWrite(s);
     return pub(me);
   },
 
-  async listNearby() {
+  async listDiscover() {
     const s = state();
     const me = meOf(s);
     return s.users
       .filter((u) => u.id !== me.id && u.faculty === me.faculty && u.reason === me.reason)
       .map((u) => {
-        const w = s.waves.find(
-          (x) => (x.fromId === me.id && x.toId === u.id) || (x.fromId === u.id && x.toId === me.id)
-        );
+        const w = s.waves.find((x) => (x.fromId === me.id && x.toId === u.id) || (x.fromId === u.id && x.toId === me.id));
         let link = 'none';
         if (w) {
           if (w.status === 'accepted') link = 'connected';
           else if (w.status === 'pending') link = w.fromId === me.id ? 'sent' : 'incoming';
         }
-        return { ...pub(u), link, waveId: w ? w.id : null };
-      });
+        return { ...pub(u), near: u.near || 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
+      })
+      .sort((a, b) => b.compat - a.compat);
   },
 
-  async listWaves() {
+  async listConnections() {
     const s = state();
     const me = meOf(s);
     const byId = (id) => pub(s.users.find((u) => u.id === id));
-    const incoming = s.waves
-      .filter((w) => w.toId === me.id && w.status === 'pending')
+    const incoming = s.waves.filter((w) => w.toId === me.id && w.status === 'pending')
       .map((w) => ({ id: w.id, user: byId(w.fromId), createdAt: w.createdAt }));
-    const outgoing = s.waves
-      .filter((w) => w.fromId === me.id && w.status === 'pending')
+    const outgoing = s.waves.filter((w) => w.fromId === me.id && w.status === 'pending')
       .map((w) => ({ id: w.id, user: byId(w.toId), createdAt: w.createdAt }));
-    const chats = s.waves
+    const connected = s.waves.filter((w) => w.status === 'accepted' && (w.fromId === me.id || w.toId === me.id))
+      .map((w) => ({ id: w.id, user: byId(w.fromId === me.id ? w.toId : w.fromId), createdAt: w.createdAt }));
+    return { incoming, outgoing, connected };
+  },
+
+  async listChats() {
+    const s = state();
+    const me = meOf(s);
+    const byId = (id) => pub(s.users.find((u) => u.id === id));
+    return s.waves
       .filter((w) => w.status === 'accepted' && (w.fromId === me.id || w.toId === me.id))
       .map((w) => {
         const msgs = s.messages.filter((m) => m.waveId === w.id);
         const last = msgs[msgs.length - 1];
         return {
-          id: w.id,
-          user: byId(w.fromId === me.id ? w.toId : w.fromId),
-          lastMessage: last ? last.text : '',
-          lastAt: last ? last.createdAt : w.createdAt,
+          id: w.id, user: byId(w.fromId === me.id ? w.toId : w.fromId),
+          lastMessage: last ? last.text : '', lastAt: last ? last.createdAt : w.createdAt,
         };
       })
       .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
-    return { incoming, outgoing, chats };
   },
 
   async sendWave(toId) {
     const s = state();
     const me = meOf(s);
-    const exists = s.waves.some(
-      (w) => (w.fromId === me.id && w.toId === toId) || (w.fromId === toId && w.toId === me.id)
-    );
+    const exists = s.waves.some((w) => (w.fromId === me.id && w.toId === toId) || (w.fromId === toId && w.toId === me.id));
     if (exists) return;
     s.waves.push({ id: uid('w'), fromId: me.id, toId, status: 'pending', createdAt: now() });
     lsWrite(s);
@@ -197,8 +211,7 @@ const localApi = {
     const w = s.waves.find((x) => x.id === waveId);
     if (!w || w.status !== 'accepted' || (w.fromId !== me.id && w.toId !== me.id)) return null;
     const other = pub(s.users.find((u) => u.id === (w.fromId === me.id ? w.toId : w.fromId)));
-    const messages = s.messages
-      .filter((m) => m.waveId === waveId)
+    const messages = s.messages.filter((m) => m.waveId === waveId)
       .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt }));
     return { id: w.id, user: other, messages };
   },
@@ -212,10 +225,10 @@ const localApi = {
     lsWrite(s);
   },
 
-  async unreadCount() {
+  async badges() {
     const s = state();
     const id = sessionId();
-    return s.waves.filter((w) => w.toId === id && w.status === 'pending').length;
+    return { waves: s.waves.filter((w) => w.toId === id && w.status === 'pending').length };
   },
 };
 
@@ -240,24 +253,21 @@ const supabaseApi = {
 
   async currentUser() {
     const p = await myProfile();
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, faculty: p.faculty } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty } : null;
   },
 
-  async signUp({ name, email, password, year, reason }) {
+  async signUp({ name, email, password, year, reason, interests }) {
     const { data, error } = await client.auth.signUp({
       email: String(email).trim().toLowerCase(),
       password,
-      options: { data: { name, year, reason, faculty: CONFIG.facultyScope } },
+      options: { data: { name, year, reason, interests, faculty: CONFIG.facultyScope } },
     });
     if (error) throw error;
-    return data.user ? { id: data.user.id, name, email, year, reason } : null;
+    return data.user;
   },
 
   async signIn({ email, password }) {
-    const { data, error } = await client.auth.signInWithPassword({
-      email: String(email).trim().toLowerCase(),
-      password,
-    });
+    const { data, error } = await client.auth.signInWithPassword({ email: String(email).trim().toLowerCase(), password });
     if (error) throw error;
     return data.user;
   },
@@ -266,78 +276,55 @@ const supabaseApi = {
     await client.auth.signOut();
   },
 
-  async updateProfile({ name, year, reason }) {
+  async updateProfile({ name, year, reason, interests }) {
     const p = await myProfile();
-    const { error } = await client
-      .from('profiles')
-      .update({ name, year, reason })
-      .eq('id', p.id);
+    const { error } = await client.from('profiles').update({ name, year, reason, interests }).eq('id', p.id);
     if (error) throw error;
   },
 
-  async listNearby() {
+  async listDiscover() {
     const me = await myProfile();
     const { data: people, error } = await client
-      .from('profiles')
-      .select('id,name,year,reason,faculty')
-      .eq('faculty', me.faculty)
-      .eq('reason', me.reason)
-      .neq('id', me.id);
+      .from('profiles').select('id,name,year,reason,interests,faculty')
+      .eq('faculty', me.faculty).eq('reason', me.reason).neq('id', me.id);
     if (error) throw error;
-    const { data: waves } = await client
-      .from('waves')
-      .select('id,from_id,to_id,status')
-      .or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
-    return (people || []).map((u) => {
-      const w = (waves || []).find(
-        (x) => (x.from_id === me.id && x.to_id === u.id) || (x.from_id === u.id && x.to_id === me.id)
-      );
-      let link = 'none';
-      if (w) {
-        if (w.status === 'accepted') link = 'connected';
-        else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
-      }
-      return { ...u, link, waveId: w ? w.id : null };
-    });
+    const { data: waves } = await client.from('waves').select('id,from_id,to_id,status').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
+    return (people || [])
+      .map((u) => {
+        const w = (waves || []).find((x) => (x.from_id === me.id && x.to_id === u.id) || (x.from_id === u.id && x.to_id === me.id));
+        let link = 'none';
+        if (w) {
+          if (w.status === 'accepted') link = 'connected';
+          else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
+        }
+        return { ...u, near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
+      })
+      .sort((a, b) => b.compat - a.compat);
   },
 
-  async listWaves() {
+  async listConnections() {
     const me = await myProfile();
-    const { data: waves, error } = await client
-      .from('waves')
-      .select('id,from_id,to_id,status,created_at')
-      .or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
+    const { data: waves, error } = await client.from('waves').select('id,from_id,to_id,status,created_at').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
     if (error) throw error;
     const ids = [...new Set((waves || []).flatMap((w) => [w.from_id, w.to_id]))];
-    const { data: people } = await client.from('profiles').select('id,name,year,reason').in('id', ids);
+    const { data: people } = await client.from('profiles').select('id,name,year,reason,interests').in('id', ids);
     const byId = (id) => (people || []).find((p) => p.id === id) || { name: '؟' };
-    const incoming = (waves || [])
-      .filter((w) => w.to_id === me.id && w.status === 'pending')
-      .map((w) => ({ id: w.id, user: byId(w.from_id), createdAt: w.created_at }));
-    const outgoing = (waves || [])
-      .filter((w) => w.from_id === me.id && w.status === 'pending')
-      .map((w) => ({ id: w.id, user: byId(w.to_id), createdAt: w.created_at }));
-    const accepted = (waves || []).filter(
-      (w) => w.status === 'accepted' && (w.from_id === me.id || w.to_id === me.id)
-    );
+    return {
+      incoming: (waves || []).filter((w) => w.to_id === me.id && w.status === 'pending').map((w) => ({ id: w.id, user: byId(w.from_id), createdAt: w.created_at })),
+      outgoing: (waves || []).filter((w) => w.from_id === me.id && w.status === 'pending').map((w) => ({ id: w.id, user: byId(w.to_id), createdAt: w.created_at })),
+      connected: (waves || []).filter((w) => w.status === 'accepted').map((w) => ({ id: w.id, user: byId(w.from_id === me.id ? w.to_id : w.from_id), createdAt: w.created_at })),
+    };
+  },
+
+  async listChats() {
+    const { connected } = await this.listConnections();
     const chats = [];
-    for (const w of accepted) {
-      const { data: msgs } = await client
-        .from('messages')
-        .select('text,created_at')
-        .eq('wave_id', w.id)
-        .order('created_at', { ascending: false })
-        .limit(1);
+    for (const w of connected) {
+      const { data: msgs } = await client.from('messages').select('text,created_at').eq('wave_id', w.id).order('created_at', { ascending: false }).limit(1);
       const last = msgs && msgs[0];
-      chats.push({
-        id: w.id,
-        user: byId(w.from_id === me.id ? w.to_id : w.from_id),
-        lastMessage: last ? last.text : '',
-        lastAt: last ? last.created_at : w.created_at,
-      });
+      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt: last ? last.created_at : w.createdAt });
     }
-    chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
-    return { incoming, outgoing, chats };
+    return chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
 
   async sendWave(toId) {
@@ -347,10 +334,7 @@ const supabaseApi = {
   },
 
   async respondWave(waveId, accept) {
-    const { error } = await client
-      .from('waves')
-      .update({ status: accept ? 'accepted' : 'declined' })
-      .eq('id', waveId);
+    const { error } = await client.from('waves').update({ status: accept ? 'accepted' : 'declined' }).eq('id', waveId);
     if (error) throw error;
   },
 
@@ -360,21 +344,11 @@ const supabaseApi = {
     if (error || !w || w.status !== 'accepted') return null;
     if (w.from_id !== me.id && w.to_id !== me.id) return null;
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
-    const { data: other } = await client.from('profiles').select('id,name,year,reason').eq('id', otherId).single();
-    const { data: msgs } = await client
-      .from('messages')
-      .select('id,from_id,text,created_at')
-      .eq('wave_id', waveId)
-      .order('created_at');
+    const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
+    const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at').eq('wave_id', waveId).order('created_at');
     return {
-      id: w.id,
-      user: other,
-      messages: (msgs || []).map((m) => ({
-        id: m.id,
-        text: m.text,
-        mine: m.from_id === me.id,
-        createdAt: m.created_at,
-      })),
+      id: w.id, user: other,
+      messages: (msgs || []).map((m) => ({ id: m.id, text: m.text, mine: m.from_id === me.id, createdAt: m.created_at })),
     };
   },
 
@@ -384,14 +358,10 @@ const supabaseApi = {
     if (error) throw error;
   },
 
-  async unreadCount() {
+  async badges() {
     const me = await myProfile();
-    const { count } = await client
-      .from('waves')
-      .select('id', { count: 'exact', head: true })
-      .eq('to_id', me.id)
-      .eq('status', 'pending');
-    return count || 0;
+    const { count } = await client.from('waves').select('id', { count: 'exact', head: true }).eq('to_id', me.id).eq('status', 'pending');
+    return { waves: count || 0 };
   },
 };
 
