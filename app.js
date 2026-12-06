@@ -4,13 +4,12 @@ import { DB } from './db.js';
 const app = document.getElementById('app');
 let poll = null;
 
-/* ================= أدوات صغيرة ================= */
+/* ============================ أدوات صغيرة ============================ */
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initial = (n) => String(n || '؟').trim()[0] || '؟';
-const reasonOf = (id) => CONFIG.reasons.find((r) => r.id === id) || { label: id };
-const reasonIcon = (id, cls = 'ic') => ic(REASON_ICON[id] || 'link', cls);
+const reasonOf = (id) => CONFIG.reasons.find((r) => r.id === id) || { label: id, icon: 'link' };
 const go = (hash) => {
   if (location.hash === hash) render();
   else location.hash = hash;
@@ -24,137 +23,250 @@ function timeAgo(iso) {
   const d = Math.floor(s / 86400);
   return d === 1 ? 'امبارح' : `من ${d} أيام`;
 }
-const clock = (iso) =>
-  new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+const clock = (iso) => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+const greeting = () => {
+  const h = new Date().getHours();
+  if (h < 12) return 'صباح الخير';
+  if (h < 18) return 'مساء الخير';
+  return 'مساء الخير';
+};
 
-const PATHS = {
-  people:
-    '<path d="M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
-  wave: '<path d="M2 12c2.5-4.5 5-4.5 7.5 0s5 4.5 7.5 0"/>',
+/* ============================ الأيقونات ============================ */
+
+const P = {
+  compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5 5-2z"/>',
+  users: '<path d="M16 19v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V19"/><circle cx="9" cy="7.5" r="3.5"/><path d="M22 19v-1.5a4 4 0 0 0-3-3.87"/><path d="M16 4.13a4 4 0 0 1 0 7.75"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 21l1.9-5.4A8 8 0 1 1 21 12z"/>',
   user: '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  wave: '<path d="M2 12c2.5-4.5 5-4.5 7.5 0s5 4.5 7.5 0"/>',
   back: '<path d="M9 6l6 6-6 6"/>',
   send: '<path d="M4 12L20 4l-3 8 3 8-16-8z"/>',
   book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2.5H4z"/><path d="M20 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2.5H20z"/>',
   code: '<path d="M12 3l8 4.5-8 4.5-8-4.5L12 3z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5L12 21l8-4.5"/>',
   link: '<path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>',
+  pin: '<path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z"/>',
+  handshake: '<path d="M3 12l3-3 3 3 3-3 3 3 3-3 3 3"/><path d="M6 12v4a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-4"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+  check: '<path d="M20 6L9 17l-5-5"/>',
+  x: '<path d="M18 6L6 18"/><path d="M6 6l12 12"/>',
 };
-const ic = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${PATHS[name] || ''}</svg>`;
-const REASON_ICON = { study: 'book', meet: 'people', project: 'code', partner: 'link' };
-const ICON = {
-  people: `<svg viewBox="0 0 24 24">${PATHS.people}</svg>`,
-  wave: `<svg viewBox="0 0 24 24">${PATHS.wave}</svg>`,
-  user: `<svg viewBox="0 0 24 24">${PATHS.user}</svg>`,
-  back: `<svg viewBox="0 0 24 24">${PATHS.back}</svg>`,
-  send: `<svg viewBox="0 0 24 24">${PATHS.send}</svg>`,
-};
+const svg = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${P[name] || ''}</svg>`;
 
-const demoBar = () => (DB.isDemo ? '<div class="demo">نسخة تجريبية — البيانات على المتصفح بس</div>' : '');
+/* ============================ الوضع الليلي ============================ */
 
-function nav(active, unread = 0) {
-  const item = (href, key, label, icon) =>
-    `<a href="${href}" class="${active === key ? 'on' : ''}">${icon}<span>${label}</span>${
-      key === 'waves' && unread ? '<i class="dot"></i>' : ''
-    }</a>`;
-  return `<nav class="nav">
-    ${item('#/nearby', 'nearby', 'قريبينك', ICON.people)}
-    ${item('#/waves', 'waves', 'الطلبات', ICON.wave)}
-    ${item('#/profile', 'profile', 'بروفايلي', ICON.user)}
+const THEME_KEY = 'qareeb.theme';
+function applyTheme() {
+  const q = new URLSearchParams(location.search).get('theme');
+  if (q === 'dark' || q === 'light') localStorage.setItem(THEME_KEY, q);
+  const saved = localStorage.getItem(THEME_KEY);
+  const dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  return dark;
+}
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function setTheme(dark) {
+  localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+}
+applyTheme();
+
+/* ============================ مكونات مشتركة ============================ */
+
+function tabbar(active, badges = {}) {
+  return `<nav class="tabbar">
+    ${CONFIG.tabs
+      .map(
+        (t) => `<a href="${t.href}" class="${active === t.id ? 'on' : ''}">${svg(t.icon)}${
+          t.id === 'connections' && badges.waves ? '<i class="dot"></i>' : ''
+        }<span>${t.label}</span></a>`
+      )
+      .join('')}
   </nav>`;
 }
 
-/* ================= الشاشات ================= */
+const offlineBar = () =>
+  navigator.onLine
+    ? ''
+    : `<div class="alert alert-offline" style="margin:0 16px 12px;border-radius:12px">
+         <span>${svg('refresh')}</span><span>انت مش متصل بالإنترنت. هنحاول تاني أول ما الشبكة ترجع.</span>
+       </div>`;
 
-async function viewLanding() {
+const demoBadge = () => (DB.isDemo ? `<span class="badge-demo">نسخة تجريبية</span>` : '');
+
+function emptyState({ icon = 'users', title, text, cta, href }) {
+  return `<div class="empty">
+    <div class="art">${svg(icon, 'ic-lg')}</div>
+    <h3>${esc(title)}</h3>
+    <p>${esc(text)}</p>
+    ${cta ? `<a class="btn btn-primary" href="${href}">${esc(cta)}</a>` : ''}
+  </div>`;
+}
+
+const skeletons = (n = 3) =>
+  `<div class="stack">${Array.from({ length: n })
+    .map(() => `<div class="skeleton sk-card"></div>`)
+    .join('')}</div>`;
+
+function errorState(msg, id = 'retry') {
+  return `<div class="alert alert-error" style="flex-direction:column">
+    <div class="row"><span>${svg('x')}</span><span>${esc(msg || 'حصلت مشكلة في التحميل')}</span></div>
+    <button class="btn btn-secondary btn-sm" id="${id}" style="margin-top:8px">جرب تاني</button>
+  </div>`;
+}
+
+function chips(list, selected, attr) {
+  return list
+    .map(
+      (v) =>
+        `<button type="button" class="chip ${(selected || []).includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${esc(v)}</button>`
+    )
+    .join('');
+}
+
+/* ============================ الشاشات ============================ */
+
+const ONBOARD = [
+  { icon: 'compass', title: 'مين حواليك؟', text: 'انت في كلية فيها آلاف الطلبة. قريب بيوريك اللي حواليك اللي ليهم نفس سببك.' },
+  { icon: 'sparkle', title: 'انت هنا ليه؟', text: 'اختار سببك: تذاكر، تتعرف، تعمل مشروع، أو تلاقي حد تشتغل معاه. ونوريك الناس اللي زيك.' },
+  { icon: 'wave', title: 'Wave قبل أي كلام', text: 'مفيش رسايل من حد غريب. تبعت Wave، ولو اتقبلت الشات يفتح. بس كده.' },
+];
+
+async function viewOnboarding(user, match) {
+  const step = Number((match && match[1]) || 1) - 1;
+  const s = ONBOARD[Math.max(0, Math.min(2, step))];
+  const last = step >= 2;
   return {
-    html: `<div class="screen landing">
-      ${demoBar()}
-      <div class="landing-body">
-      <div class="mark">${ICON.wave}</div>
-      <h1>${CONFIG.appName}</h1>
-      <p class="tagline">${esc(CONFIG.tagline)}<br>مفيش Feed، مفيش متابعين، مفيش تمرير.</p>
-      <ul class="pillars"><li>بروفايل صغير</li><li>انت هنا ليه؟</li><li>Wave قبل أي كلام</li></ul>
-      <div class="actions">
-        <a class="btn btn-primary" href="#/signup">اعمل حساب</a>
-        <a class="btn btn-ghost" href="#/login">عندي حساب بالفعل</a>
-      </div>
-      <p class="foot">${esc(CONFIG.faculty)}</p>
+    html: `<div class="screen onboarding">
+      <div class="art">${svg(s.icon, 'ic-lg')}</div>
+      <h1>${esc(s.title)}</h1>
+      <p>${esc(s.text)}</p>
+      <div class="dots">${ONBOARD.map((_, i) => `<i class="${i === step ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="stack" style="margin-top:auto">
+        <a class="btn btn-primary" href="${last ? '#/signup' : `#/onboarding/${step + 2}`}">${last ? 'يلا نبدأ' : 'التالي'}</a>
+        ${last ? '<a class="btn btn-ghost" href="#/login">عندي حساب بالفعل</a>' : ''}
       </div>
     </div>`,
   };
 }
 
-function yearChips(selected) {
-  return CONFIG.years
-    .map(
-      (y) =>
-        `<button type="button" class="chip ${selected === y ? 'on' : ''}" data-year="${esc(y)}">${esc(y)}</button>`
-    )
-    .join('');
-}
-
-function reasonChips(selected) {
-  return CONFIG.reasons
-    .map(
-      (r) =>
-        `<button type="button" class="chip ${selected === r.id ? 'on' : ''}" data-reason="${r.id}">${ic(
-          REASON_ICON[r.id]
-        )} ${esc(r.label)}</button>`
-    )
-    .join('');
-}
-
-function chipPicker(root, attr, onPick) {
-  root.querySelectorAll(`[data-${attr}]`).forEach((btn) => {
-    btn.addEventListener('click', () => {
-      root.querySelectorAll(`[data-${attr}]`).forEach((b) => b.classList.remove('on'));
-      btn.classList.add('on');
-      onPick(btn.getAttribute(`data-${attr}`));
-    });
-  });
-}
-
 async function viewSignup() {
-  return {
-    html: `<div class="screen">${demoBar()}<div class="wrap">
-      <div class="topbar">
-        <a class="icon-btn" href="#/">${ICON.back}</a>
-        <div class="grow"><h2>حساب جديد</h2><p class="faculty">${esc(CONFIG.faculty)}</p></div>
+  let step = 1;
+  const data = { name: '', email: '', password: '', year: '', reason: '', interests: [] };
+
+  const stepHtml = () => {
+    if (step === 1)
+      return `<div class="form">
+        <div class="field"><label>اسمك</label><input id="name" autocomplete="name" placeholder="مثال: أحمد ربيع" value="${esc(data.name)}" /></div>
+        <div class="field"><label>الإيميل</label><input id="email" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" value="${esc(data.email)}" /></div>
+        <div class="field"><label>كلمة السر</label><input id="pass" type="password" dir="ltr" placeholder="٦ حروف على الأقل" value="${esc(data.password)}" /></div>
+      </div>`;
+    if (step === 2)
+      return `<div class="form">
+        <div class="field"><label>انت في سنة كام؟</label>
+          <div class="chips">${CONFIG.years
+            .map((y) => `<button type="button" class="chip ${data.year === y ? 'on' : ''}" data-year="${esc(y)}">${esc(y)}</button>`)
+            .join('')}</div>
+        </div>
+      </div>`;
+    return `<div class="form">
+      <div class="field"><label>انت هنا ليه؟</label>
+        <div class="chips">${CONFIG.reasons
+          .map(
+            (r) =>
+              `<button type="button" class="chip ${data.reason === r.id ? 'on' : ''}" data-reason="${r.id}">${svg(r.icon)} ${esc(r.label)}</button>`
+          )
+          .join('')}</div>
       </div>
-      <form class="form" id="f">
-        <div class="field"><label>اسمك</label><input id="name" autocomplete="name" placeholder="مثال: أحمد ربيع" /></div>
-        <div class="field"><label>الإيميل</label><input id="email" type="email" inputmode="email" autocomplete="email" placeholder="name@example.com" dir="ltr" /></div>
-        <div class="field"><label>كلمة السر</label><input id="pass" type="password" autocomplete="new-password" placeholder="٦ حروف على الأقل" dir="ltr" /></div>
-        <div class="field"><label>انت في سنة كام؟</label><div class="chips" id="years">${yearChips('')}</div></div>
-        <div class="field"><label>انت هنا ليه؟</label><div class="chips" id="reasons">${reasonChips('')}</div></div>
-        <p class="err" id="err"></p>
-        <button class="btn btn-primary" type="submit">يلا نبدأ</button>
-      </form>
-      <p class="alt">عندك حساب؟ <a href="#/login">ادخل من هنا</a></p>
+      <div class="field"><label>اهتماماتك (٢ لـ ٤)</label>
+        <div class="chips">${chips(CONFIG.interests, data.interests, 'interest')}</div>
+        <p class="hint" style="margin-top:8px">بنستخدمها عشان نحسب نسبة التوافق.</p>
+      </div>
+    </div>`;
+  };
+
+  return {
+    html: `<div class="screen"><div class="wrap narrow">
+      <div class="appbar">
+        <a class="btn-icon" href="${step === 1 ? '#/onboarding/3' : '#'}" id="back">${svg('back')}</a>
+        <div class="grow"><h1 style="font-size:20px">حساب جديد</h1><p class="muted">${esc(CONFIG.faculty)}</p></div>
+      </div>
+      <div class="progress"><i class="${step >= 1 ? 'on' : ''}"></i><i class="${step >= 2 ? 'on' : ''}"></i><i class="${step >= 3 ? 'on' : ''}"></i></div>
+      <div id="step">${stepHtml()}</div>
+      <p class="error-text" id="err"></p>
+      <div class="stack" style="margin-top:16px">
+        <button class="btn btn-primary" id="next">${step === 3 ? 'اعمل الحساب' : 'التالي'}</button>
+      </div>
+      <p class="muted" style="text-align:center;margin-top:16px">عندك حساب؟ <a href="#/login" style="color:var(--primary);font-weight:600">ادخل من هنا</a></p>
     </div></div>`,
     mount() {
       const root = app;
-      let year = '';
-      let reason = '';
-      chipPicker(root, 'year', (v) => (year = v));
-      chipPicker(root, 'reason', (v) => (reason = v));
-      root.querySelector('#f').addEventListener('submit', async (e) => {
-        e.preventDefault();
+      const bind = () => {
+        root.querySelectorAll('[data-year]').forEach((b) =>
+          b.addEventListener('click', () => {
+            data.year = b.getAttribute('data-year');
+            root.querySelectorAll('[data-year]').forEach((x) => x.classList.remove('on'));
+            b.classList.add('on');
+          })
+        );
+        root.querySelectorAll('[data-reason]').forEach((b) =>
+          b.addEventListener('click', () => {
+            data.reason = b.getAttribute('data-reason');
+            root.querySelectorAll('[data-reason]').forEach((x) => x.classList.remove('on'));
+            b.classList.add('on');
+          })
+        );
+        root.querySelectorAll('[data-interest]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const v = b.getAttribute('data-interest');
+            const i = data.interests.indexOf(v);
+            if (i >= 0) {
+              data.interests.splice(i, 1);
+              b.classList.remove('on');
+            } else if (data.interests.length < 4) {
+              data.interests.push(v);
+              b.classList.add('on');
+            }
+          })
+        );
+      };
+      bind();
+      root.querySelector('#next').addEventListener('click', async () => {
         const err = root.querySelector('#err');
         err.textContent = '';
-        const name = root.querySelector('#name').value.trim();
-        const email = root.querySelector('#email').value.trim();
-        const pass = root.querySelector('#pass').value;
-        if (name.length < 3) return (err.textContent = 'اكتب اسمك كامل');
-        if (!/^\S+@\S+\.\S+$/.test(email)) return (err.textContent = 'الإيميل مش مظبوط');
-        if (pass.length < 6) return (err.textContent = 'كلمة السر ٦ حروف على الأقل');
-        if (!year) return (err.textContent = 'اختار انت في سنة كام');
-        if (!reason) return (err.textContent = 'اختار انت هنا ليه');
-        try {
-          await DB.signUp({ name, email, password: pass, year, reason });
-          go('#/nearby');
-        } catch (ex) {
-          err.textContent = ex.message || 'حصلت مشكلة، جرب تاني';
+        if (step === 1) {
+          data.name = root.querySelector('#name').value.trim();
+          data.email = root.querySelector('#email').value.trim();
+          data.password = root.querySelector('#pass').value;
+          if (data.name.length < 3) return (err.textContent = 'اكتب اسمك كامل');
+          if (!/^\S+@\S+\.\S+$/.test(data.email)) return (err.textContent = 'الإيميل مش مظبوط');
+          if (data.password.length < 6) return (err.textContent = 'كلمة السر ٦ حروف على الأقل');
         }
+        if (step === 2 && !data.year) return (err.textContent = 'اختار انت في سنة كام');
+        if (step === 3) {
+          if (!data.reason) return (err.textContent = 'اختار انت هنا ليه');
+          if (data.interests.length < 2) return (err.textContent = 'اختار اهتمامين على الأقل');
+          try {
+            await DB.signUp(data);
+            return go('#/discover');
+          } catch (ex) {
+            return (err.textContent = ex.message || 'حصلت مشكلة، جرب تاني');
+          }
+        }
+        step += 1;
+        root.querySelector('#step').innerHTML = stepHtml();
+        root.querySelector('#next').textContent = step === 3 ? 'اعمل الحساب' : 'التالي';
+        root.querySelectorAll('.progress i').forEach((el, i) => el.classList.toggle('on', i < step));
+        bind();
+      });
+      root.querySelector('#back').addEventListener('click', (e) => {
+        if (step === 1) return;
+        e.preventDefault();
+        step -= 1;
+        root.querySelector('#step').innerHTML = stepHtml();
+        root.querySelector('#next').textContent = 'التالي';
+        root.querySelectorAll('.progress i').forEach((el, i) => el.classList.toggle('on', i < step));
+        bind();
       });
     },
   };
@@ -162,31 +274,24 @@ async function viewSignup() {
 
 async function viewLogin() {
   return {
-    html: `<div class="screen">${demoBar()}<div class="wrap">
-      <div class="topbar">
-        <a class="icon-btn" href="#/">${ICON.back}</a>
-        <div class="grow"><h2>ادخل على حسابك</h2><p class="faculty">${esc(CONFIG.faculty)}</p></div>
-      </div>
+    html: `<div class="screen"><div class="wrap narrow">
+      <div class="appbar"><a class="btn-icon" href="#/onboarding/1">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
       <form class="form" id="f">
-        <div class="field"><label>الإيميل</label><input id="email" type="email" inputmode="email" dir="ltr" placeholder="name@example.com" /></div>
+        <div class="field"><label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com" /></div>
         <div class="field"><label>كلمة السر</label><input id="pass" type="password" dir="ltr" /></div>
-        <p class="err" id="err"></p>
+        <p class="error-text" id="err"></p>
         <button class="btn btn-primary" type="submit">ادخل</button>
       </form>
-      <p class="alt">لسه معندكش حساب؟ <a href="#/signup">اعمل واحد</a></p>
+      <p class="muted" style="text-align:center;margin-top:16px">لسه معندكش حساب؟ <a href="#/signup" style="color:var(--primary);font-weight:600">اعمل واحد</a></p>
     </div></div>`,
     mount() {
-      const root = app;
-      root.querySelector('#f').addEventListener('submit', async (e) => {
+      app.querySelector('#f').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const err = root.querySelector('#err');
+        const err = app.querySelector('#err');
         err.textContent = '';
         try {
-          await DB.signIn({
-            email: root.querySelector('#email').value.trim(),
-            password: root.querySelector('#pass').value,
-          });
-          go('#/nearby');
+          await DB.signIn({ email: app.querySelector('#email').value.trim(), password: app.querySelector('#pass').value });
+          go('#/discover');
         } catch (ex) {
           err.textContent = ex.message || 'مش عارفين ندخلك، جرب تاني';
         }
@@ -195,208 +300,254 @@ async function viewLogin() {
   };
 }
 
-async function viewNearby(user) {
-  const people = await DB.listNearby();
+/* ---------- اكتشف ---------- */
+
+function personCard(p, user) {
   const reason = reasonOf(user.reason);
-  const unread = await DB.unreadCount();
+  const action =
+    p.link === 'connected'
+      ? `<a class="btn btn-secondary btn-sm" href="#/chat/${p.waveId}">${svg('chat')} افتح الشات</a>`
+      : p.link === 'sent'
+      ? `<button class="btn btn-secondary btn-sm" disabled>اتبعت ✓</button>`
+      : p.link === 'incoming'
+      ? `<a class="btn btn-secondary btn-sm" href="#/connections">واردلك Wave</a>`
+      : `<button class="btn btn-primary btn-sm" data-wave="${p.id}">${svg('wave')} Wave</button>`;
 
-  const action = (p) => {
-    if (p.link === 'connected') return `<a class="mini mini-ghost" href="#/chat/${p.waveId}">الشات</a>`;
-    if (p.link === 'sent') return `<span class="mini mini-done">اتبعت ✓</span>`;
-    if (p.link === 'incoming') return `<a class="mini mini-ghost" href="#/waves">واردلك</a>`;
-    return `<button class="mini" data-wave="${p.id}">${ic('wave')} Wave</button>`;
-  };
-
-  const cards = people.length
-    ? people
-        .map(
-          (p) => `<div class="card person">
-            <div class="avatar">${esc(initial(p.name))}</div>
-            <div class="who">
-              <div class="name">${esc(p.name)}</div>
-              <div class="meta">${esc(p.year)} · ${reasonIcon(user.reason)} ${esc(reason.label)}</div>
-            </div>
-            ${action(p)}
-          </div>`
-        )
-        .join('')
-    : `<div class="empty">لسه محدش تاني اختار "${esc(reason.label)}".<br>اول ما حد يدخل بنفس السبب هتلاقيه هنا.</div>`;
-
-  return {
-    html: `<div class="screen">${demoBar()}<div class="wrap">
-      <div class="topbar">
-        <div class="grow">
-          <p class="eyebrow">انت هنا عشان</p>
-          <h2>${reasonIcon(user.reason, 'ic ic-lg')} ${esc(reason.label)}</h2>
-          <p class="faculty">${esc(CONFIG.faculty)}</p>
+  return `<div class="card person-card">
+    <div class="person-top">
+      <div class="avatar">${esc(initial(p.name))}</div>
+      <div class="grow">
+        <div class="name">${esc(p.name)}</div>
+        <div class="sub">${esc(p.year)} · ${esc(reason.label)}</div>
+        <div class="row" style="gap:8px;margin-top:6px">
+          <span class="match">${svg('sparkle')} <span class="num">${p.compat}%</span> توافق</span>
+          <span class="near">${svg('pin')} ${esc(p.near)}</span>
         </div>
-        <a class="avatar" href="#/profile">${esc(initial(user.name))}</a>
       </div>
-      <p class="hint">${people.length} من الطلبة في كليتك اختاروا نفس سببك</p>
-      <div class="list">${cards}</div>
-      ${nav('nearby', unread)}
+    </div>
+    <div class="chips" style="margin-top:12px">
+      ${(p.interests || []).slice(0, 4).map((i) => `<span class="chip soft">${esc(i)}</span>`).join('')}
+    </div>
+    <div class="person-actions">${action}</div>
+  </div>`;
+}
+
+async function viewDiscover(user) {
+  return {
+    html: `<div class="screen"><div class="wrap">
+      <div class="appbar">
+        <div class="grow">
+          <p class="eyebrow">${greeting()}</p>
+          <h1>${esc(user.name.split(' ')[0])}</h1>
+        </div>
+        <a class="avatar sm" href="#/profile">${esc(initial(user.name))}</a>
+      </div>
+      ${offlineBar()}
+      <div class="card" style="background:var(--primary-light);border-color:transparent;margin-bottom:16px">
+        <p class="muted" style="color:var(--primary-dark);font-weight:600">انت هنا عشان ${esc(reasonOf(user.reason).label)}</p>
+        <p class="muted" style="margin-top:4px">بنوريك الطلبة في كليتك اللي ليهم نفس السبب.</p>
+      </div>
+      <div class="section-title"><h3>ناس حواليك</h3><span class="muted" id="count"></span></div>
+      <div id="slot">${skeletons(3)}</div>
+      ${tabbar('discover', { waves: 0 })}
     </div></div>`,
     mount() {
-      app.querySelectorAll('[data-wave]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          btn.textContent = 'بيتبعت…';
-          try {
-            await DB.sendWave(btn.getAttribute('data-wave'));
-          } finally {
-            render();
-          }
-        });
-      });
+      const load = async () => {
+        const slot = app.querySelector('#slot');
+        slot.innerHTML = skeletons(3);
+        try {
+          const people = await DB.listDiscover();
+          app.querySelector('#count').textContent = people.length ? `${people.length} طلاب` : '';
+          slot.innerHTML = people.length
+            ? `<div class="stack">${people.map((p) => personCard(p, user)).join('')}</div>`
+            : emptyState({
+                icon: 'users',
+                title: 'لسه محدش بنفس سببك',
+                text: 'اول ما حد يدخل الكلية ويختار نفس السبب، هتلاقيه هنا.',
+                cta: 'شوف حسابك',
+                href: '#/profile',
+              });
+          slot.querySelectorAll('[data-wave]').forEach((btn) =>
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              btn.textContent = 'بيتبعت…';
+              try {
+                await DB.sendWave(btn.getAttribute('data-wave'));
+                load();
+              } catch (ex) {
+                btn.disabled = false;
+                btn.textContent = 'Wave';
+              }
+            })
+          );
+        } catch (ex) {
+          slot.innerHTML = errorState(ex.message);
+          const r = slot.querySelector('#retry');
+          if (r) r.addEventListener('click', load);
+        }
+      };
+      load();
     },
   };
 }
 
-async function viewWaves(user) {
-  const { incoming, outgoing, chats } = await DB.listWaves();
-  const unread = await DB.unreadCount();
+/* ---------- اتصالات ---------- */
 
-  const inCards = incoming.length
-    ? incoming
-        .map(
-          (w) => `<div class="card person">
-            <div class="avatar">${esc(initial(w.user.name))}</div>
-            <div class="who">
-              <div class="name">${esc(w.user.name)}</div>
-              <div class="meta">${esc(w.user.year || '')} · ${timeAgo(w.createdAt)}</div>
-            </div>
-            <button class="mini" data-accept="${w.id}">اقبل</button>
-            <button class="mini mini-line" data-decline="${w.id}">لأ</button>
-          </div>`
-        )
-        .join('')
-    : '<div class="empty">مفيش طلبات واصلة دلوقتي.</div>';
-
-  const outRows = outgoing.length
-    ? outgoing
-        .map(
-          (w) => `<div class="card person">
+async function viewConnections() {
+  return {
+    html: `<div class="screen"><div class="wrap">
+      <div class="appbar"><div class="grow"><h1 style="font-size:24px">اتصالات</h1><p class="muted">Wave واصلك، واللي بعته، والاتصالات اللي اتقبلت.</p></div></div>
+      ${offlineBar()}
+      <div id="slot">${skeletons(2)}</div>
+      ${tabbar('connections', {})}
+    </div></div>`,
+    mount() {
+      const load = async () => {
+        const slot = app.querySelector('#slot');
+        try {
+          const { incoming, outgoing, connected } = await DB.listConnections();
+          const row = (w, right) => `<div class="list-row">
             <div class="avatar sm">${esc(initial(w.user.name))}</div>
-            <div class="who">
-              <div class="name">${esc(w.user.name)}</div>
-              <div class="meta">مستنيين يرد · ${timeAgo(w.createdAt)}</div>
-            </div>
-            <span class="mini mini-done">اتبعت ✓</span>
-          </div>`
-        )
-        .join('')
-    : '<div class="empty">لسه مبعتش Wave لحد.</div>';
+            <div class="grow"><div style="font-weight:600">${esc(w.user.name)}</div>
+              <div class="muted">${esc(w.user.year || '')} · ${timeAgo(w.createdAt)}</div></div>
+            ${right}
+          </div>`;
 
-  const chatRows = chats.length
-    ? chats
-        .map(
-          (c) => `<a class="card person" href="#/chat/${c.id}">
-            <div class="avatar sm">${esc(initial(c.user.name))}</div>
-            <div class="who">
-              <div class="name">${esc(c.user.name)}</div>
-              <div class="last">${esc(c.lastMessage || 'الشات اتفتح، ابدأ انت')}</div>
-            </div>
-            <span class="meta">${timeAgo(c.lastAt)}</span>
-          </a>`
-        )
-        .join('')
-    : '<div class="empty">مفيش شاتات مفتوحة.</div>';
+          slot.innerHTML = `
+            <div class="section-title" style="margin-top:8px"><h3>واصلة ليك</h3></div>
+            ${
+              incoming.length
+                ? `<div class="list">${incoming
+                    .map((w) =>
+                      row(
+                        w,
+                        `<div class="row" style="gap:6px">
+                          <button class="btn btn-primary btn-sm" data-accept="${w.id}">اقبل</button>
+                          <button class="btn btn-secondary btn-sm" data-decline="${w.id}">لأ</button>
+                        </div>`
+                      )
+                    )
+                    .join('')}</div>`
+                : emptyState({ icon: 'wave', title: 'مفيش طلبات واصلة', text: 'لما حد يبعتلك Wave هتلاقيه هنا.', cta: 'دور على ناس', href: '#/discover' })
+            }
+            <div class="section-title"><h3>بعتها</h3></div>
+            ${
+              outgoing.length
+                ? `<div class="list">${outgoing.map((w) => row(w, '<span class="pill pill-pending">مستني رد</span>')).join('')}</div>`
+                : `<p class="muted">لسه مبعتش Wave لحد.</p>`
+            }
+            <div class="section-title"><h3>اتصالات مفتوحة</h3></div>
+            ${
+              connected.length
+                ? `<div class="list">${connected
+                    .map((w) => row(w, `<a class="btn btn-secondary btn-sm" href="#/chat/${w.id}">شات</a>`))
+                    .join('')}</div>`
+                : `<p class="muted">مفيش اتصالات لسه.</p>`
+            }`;
 
-  return {
-    html: `<div class="screen">${demoBar()}<div class="wrap">
-      <div class="topbar">
-        <div class="grow"><h2>Waves</h2><p class="faculty">Wave معناها: أنا عايز أتعرف عليك</p></div>
-        <a class="avatar" href="#/profile">${esc(initial(user.name))}</a>
-      </div>
-      <p class="sec-title">واصلة ليك ${incoming.length ? `(${incoming.length})` : ''}</p>
-      <div class="list">${inCards}</div>
-      <p class="sec-title">بعتها</p>
-      <div class="list">${outRows}</div>
-      <p class="sec-title">الشاتات</p>
-      <div class="list">${chatRows}</div>
-      ${nav('waves', unread)}
-    </div></div>`,
-    mount() {
-      app.querySelectorAll('[data-accept]').forEach((b) =>
-        b.addEventListener('click', async () => {
-          await DB.respondWave(b.getAttribute('data-accept'), true);
-          render();
-        })
-      );
-      app.querySelectorAll('[data-decline]').forEach((b) =>
-        b.addEventListener('click', async () => {
-          await DB.respondWave(b.getAttribute('data-decline'), false);
-          render();
-        })
-      );
+          slot.querySelectorAll('[data-accept]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              await DB.respondWave(b.getAttribute('data-accept'), true);
+              load();
+            })
+          );
+          slot.querySelectorAll('[data-decline]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              await DB.respondWave(b.getAttribute('data-decline'), false);
+              load();
+            })
+          );
+        } catch (ex) {
+          slot.innerHTML = errorState(ex.message);
+          const r = slot.querySelector('#retry');
+          if (r) r.addEventListener('click', load);
+        }
+      };
+      load();
     },
   };
 }
 
-async function viewProfile(user) {
-  const unread = await DB.unreadCount();
+/* ---------- رسايل ---------- */
+
+async function viewMessages() {
   return {
-    html: `<div class="screen">${demoBar()}<div class="wrap">
-      <div class="topbar"><div class="grow"><h2>بروفايلي</h2></div></div>
-      <div class="card profile-card">
-        <div class="avatar lg">${esc(initial(user.name))}</div>
-        <div class="name">${esc(user.name)}</div>
-        <div class="year">${esc(user.year)} · ${esc(CONFIG.faculty)}</div>
-        <div class="tag">${reasonIcon(user.reason)} هنا عشان ${esc(reasonOf(user.reason).label)}</div>
-      </div>
-      <p class="sec-title">تعديل</p>
-      <form class="form" id="f">
-        <div class="field"><label>الاسم</label><input id="name" value="${esc(user.name)}" /></div>
-        <div class="field"><label>السنة</label><div class="chips" id="years">${yearChips(user.year)}</div></div>
-        <div class="field"><label>انت هنا ليه؟</label><div class="chips" id="reasons">${reasonChips(user.reason)}</div></div>
-        <button class="btn btn-primary" type="submit">احفظ</button>
-      </form>
-      <a class="row-link danger" href="#" id="out">تسجيل الخروج</a>
-      ${nav('profile', unread)}
+    html: `<div class="screen"><div class="wrap">
+      <div class="appbar"><div class="grow"><h1 style="font-size:24px">رسايل</h1></div></div>
+      ${offlineBar()}
+      <div id="slot">${skeletons(2)}</div>
+      ${tabbar('messages', {})}
     </div></div>`,
     mount() {
-      let year = user.year;
-      let reason = user.reason;
-      chipPicker(app, 'year', (v) => (year = v));
-      chipPicker(app, 'reason', (v) => (reason = v));
-      app.querySelector('#f').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, reason });
-        render();
-      });
-      app.querySelector('#out').addEventListener('click', async (e) => {
-        e.preventDefault();
-        await DB.signOut();
-        go('#/');
-      });
+      const load = async () => {
+        const slot = app.querySelector('#slot');
+        try {
+          const chats = await DB.listChats();
+          slot.innerHTML = chats.length
+            ? `<div class="list">${chats
+                .map(
+                  (c) => `<a class="list-row" href="#/chat/${c.id}">
+                    <div class="avatar sm">${esc(initial(c.user.name))}</div>
+                    <div class="grow">
+                      <div style="font-weight:600">${esc(c.user.name)}</div>
+                      <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage || 'ابدأ الكلام')}</div>
+                    </div>
+                    <span class="muted">${timeAgo(c.lastAt)}</span>
+                  </a>`
+                )
+                .join('')}</div>`
+            : emptyState({
+                icon: 'chat',
+                title: 'مفيش رسايل لسه',
+                text: 'الشات بيفتح بس لما حد يقبل الـWave بتاعك.',
+                cta: 'شوف ناس حواليك',
+                href: '#/discover',
+              });
+        } catch (ex) {
+          slot.innerHTML = errorState(ex.message);
+          const r = slot.querySelector('#retry');
+          if (r) r.addEventListener('click', load);
+        }
+      };
+      load();
     },
   };
 }
+
+/* ---------- شات ---------- */
 
 async function viewChat(user, match) {
   const chat = await DB.getChat(match[1]);
   if (!chat) {
-    return { html: `<div class="screen"><div class="wrap"><div class="empty">الشات ده مش مفتوح.</div><a class="btn btn-ghost" href="#/waves">ارجع للـWaves</a></div></div>` };
+    return {
+      html: `<div class="screen"><div class="wrap">${emptyState({
+        icon: 'chat',
+        title: 'الشات ده مش مفتوح',
+        text: 'الشات بيفتح بس بعد ما الـWave يتقبل.',
+        cta: 'ارجع للاتصالات',
+        href: '#/connections',
+      })}</div></div>`,
+    };
   }
   const paint = () =>
-    chat.messages
-      .map(
-        (m) => `<div class="bubble ${m.mine ? 'me' : 'them'}">${esc(m.text)}<span class="t">${clock(m.createdAt)}</span></div>`
-      )
-      .join('') || '<div class="empty">لسه مفيش كلام.<br>قول أهلاً وابدأ.</div>';
+    chat.messages.length
+      ? chat.messages
+          .map((m) => `<div class="bubble ${m.mine ? 'me' : 'them'}">${esc(m.text)}<span class="t">${clock(m.createdAt)}</span></div>`)
+          .join('')
+      : `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
 
   return {
     html: `<div class="screen chat">
-      ${demoBar()}
       <div class="chat-head">
-        <a class="icon-btn" href="#/waves">${ICON.back}</a>
+        <a class="btn-icon" href="#/messages">${svg('back')}</a>
         <div class="avatar sm">${esc(initial(chat.user.name))}</div>
-        <div><div class="name">${esc(chat.user.name)}</div><div class="meta">${esc(chat.user.year || '')}</div></div>
+        <div><div class="name">${esc(chat.user.name)}</div><div class="sub">${esc(chat.user.year || '')}</div></div>
       </div>
+      ${offlineBar()}
       <div class="msgs" id="msgs">${paint()}</div>
       <form class="composer" id="c">
         <input id="m" placeholder="اكتب رسالة…" autocomplete="off" />
-        <button type="submit" aria-label="ابعت">${ICON.send}</button>
+        <button type="submit" aria-label="ابعت">${svg('send')}</button>
       </form>
     </div>`,
     mount() {
@@ -408,7 +559,11 @@ async function viewChat(user, match) {
         const text = input.value.trim();
         if (!text) return;
         input.value = '';
-        await DB.sendMessage(chat.id, text);
+        try {
+          await DB.sendMessage(chat.id, text);
+        } catch (ex) {
+          alert(ex.message);
+        }
         render();
       });
       const count = chat.messages.length;
@@ -420,14 +575,95 @@ async function viewChat(user, match) {
   };
 }
 
-/* ================= الراوتر ================= */
+/* ---------- حسابي ---------- */
+
+async function viewProfile(user) {
+  const dark = isDark();
+  return {
+    html: `<div class="screen"><div class="wrap">
+      <div class="appbar"><div class="grow"><h1 style="font-size:24px">حسابي</h1></div>${demoBadge()}</div>
+      <div class="card" style="text-align:center;padding:24px">
+        <div class="avatar lg" style="margin:0 auto 12px">${esc(initial(user.name))}</div>
+        <h2>${esc(user.name)}</h2>
+        <p class="muted">${esc(user.year)} · ${esc(CONFIG.faculty)}</p>
+        <div class="row" style="justify-content:center;margin-top:10px">
+          <span class="chip soft">${svg(reasonOf(user.reason).icon)} ${esc(reasonOf(user.reason).label)}</span>
+        </div>
+        <div class="chips" style="justify-content:center;margin-top:12px">
+          ${(user.interests || []).map((i) => `<span class="chip soft">${esc(i)}</span>`).join('')}
+        </div>
+      </div>
+
+      <div class="section-title"><h3>الإعدادات</h3></div>
+      <div class="list">
+        <div class="list-row">
+          <div class="grow"><div style="font-weight:600">الوضع الليلي</div><div class="muted">مريح للعين بالليل</div></div>
+          <label class="switch"><input type="checkbox" id="theme" ${dark ? 'checked' : ''} /><span></span></label>
+        </div>
+        <div class="list-row">
+          <div class="grow"><div style="font-weight:600">نطاق التطبيق</div><div class="muted">${esc(CONFIG.faculty)}</div></div>
+        </div>
+      </div>
+
+      <div class="section-title"><h3>تعديل</h3></div>
+      <form class="form" id="f">
+        <div class="field"><label>الاسم</label><input id="name" value="${esc(user.name)}" /></div>
+        <div class="field"><label>السنة</label><div class="chips" id="years">
+          ${CONFIG.years.map((y) => `<button type="button" class="chip ${user.year === y ? 'on' : ''}" data-year="${esc(y)}">${esc(y)}</button>`).join('')}
+        </div></div>
+        <div class="field"><label>اهتماماتك</label><div class="chips" id="ints">${chips(CONFIG.interests, user.interests || [], 'interest')}</div></div>
+        <button class="btn btn-primary" type="submit">احفظ</button>
+      </form>
+      <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
+      ${tabbar('profile', {})}
+    </div></div>`,
+    mount() {
+      let year = user.year;
+      let interests = [...(user.interests || [])];
+      app.querySelectorAll('[data-year]').forEach((b) =>
+        b.addEventListener('click', () => {
+          year = b.getAttribute('data-year');
+          app.querySelectorAll('[data-year]').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+        })
+      );
+      app.querySelectorAll('[data-interest]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const v = b.getAttribute('data-interest');
+          const i = interests.indexOf(v);
+          if (i >= 0) {
+            interests.splice(i, 1);
+            b.classList.remove('on');
+          } else if (interests.length < 4) {
+            interests.push(v);
+            b.classList.add('on');
+          }
+        })
+      );
+      app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
+      app.querySelector('#f').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, interests });
+        render();
+      });
+      app.querySelector('#out').addEventListener('click', async () => {
+        await DB.signOut();
+        go('#/onboarding/1');
+      });
+    },
+  };
+}
+
+/* ============================ الراوتر ============================ */
 
 const routes = [
-  { re: /^#\/$/, auth: false, view: viewLanding },
+  { re: /^#\/$/, auth: false, view: viewOnboarding },
+  { re: /^#\/onboarding\/([1-3])$/, auth: false, view: viewOnboarding },
   { re: /^#\/signup$/, auth: false, view: viewSignup },
   { re: /^#\/login$/, auth: false, view: viewLogin },
-  { re: /^#\/nearby$/, auth: true, view: viewNearby },
-  { re: /^#\/waves$/, auth: true, view: viewWaves },
+  { re: /^#\/discover$/, auth: true, view: viewDiscover },
+  { re: /^#\/connections$/, auth: true, view: viewConnections },
+  { re: /^#\/messages$/, auth: true, view: viewMessages },
   { re: /^#\/profile$/, auth: true, view: viewProfile },
   { re: /^#\/chat\/([^/]+)$/, auth: true, view: viewChat },
 ];
@@ -450,9 +686,8 @@ async function render() {
 
   if (route.auth && !user) {
     if (DB.isDemo) user = await DB.demoSignIn();
-    else return go('#/');
+    else return go('#/onboarding/1');
   }
-  if (!route.auth && user && hash === '#/') return go('#/nearby');
 
   const out = await route.view(user, match);
   app.innerHTML = out.html;
@@ -460,4 +695,6 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render);
+window.addEventListener('online', () => render());
+window.addEventListener('offline', () => render());
 render();
