@@ -138,6 +138,8 @@ const ONBOARD = [
 ];
 
 async function viewOnboarding(user, match) {
+  // اللي داخل بحساب مش محتاج يشوف المقدمة تاني — خصوصًا بعد تأكيد الإيميل.
+  if (user) return { html: `<div class="screen"><div class="wrap narrow" style="text-align:center;padding:80px 0"><p class="muted">بنتأكد من حسابك…</p></div></div>`, mount: () => go('#/discover') };
   const step = Number((match && match[1]) || 1) - 1;
   const s = ONBOARD[Math.max(0, Math.min(2, step))];
   const last = step >= 2;
@@ -279,13 +281,15 @@ async function viewSignup() {
 }
 
 async function viewLogin() {
+  const note = authNote;
+  authNote = '';
   return {
     html: `<div class="screen"><div class="wrap narrow">
       <div class="appbar"><a class="btn-icon" href="#/onboarding/1">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
       <form class="form" id="f">
         <div class="field"><label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com" /></div>
         <div class="field"><label>كلمة السر</label><input id="pass" type="password" dir="ltr" /></div>
-        <p class="error-text" id="err"></p>
+        <p class="error-text" id="err">${esc(note)}</p>
         <button class="btn btn-primary" type="submit">ادخل</button>
       </form>
       <p class="muted" style="text-align:center;margin-top:16px">لسه معندكش حساب؟ <a href="#/signup" style="color:var(--primary);font-weight:600">اعمل واحد</a></p>
@@ -731,11 +735,44 @@ const routes = [
   { re: /^#\/chat\/([^/]+)$/, auth: true, view: viewChat },
 ];
 
+/* ---------- رجوع من لينك التأكيد ---------- */
+// Supabase بيرجع التوكن في الهاش (#access_token=...)، أو بيرجع خطأ لو اللينك اتستخدم قبل كده.
+let authNote = '';
+const AUTH_HASH = /(access_token|refresh_token|error_description|error_code)=/;
+const isAuthHash = () => AUTH_HASH.test(location.hash);
+
+async function finishAuthLink() {
+  const failed = !/access_token=/.test(location.hash) && /error/.test(location.hash);
+  const shell = (msg) =>
+    `<div class="screen"><div class="wrap narrow" style="text-align:center;padding:80px 0"><p class="muted">${esc(msg)}</p></div></div>`;
+
+  if (failed) {
+    // اللينك بيتستخدم مرة واحدة وبعدها بيبقى منتهي — بنوديه لتسجيل الدخول برسالة واضحة.
+    authNote = 'لينك التأكيد ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.';
+    history.replaceState(null, '', location.pathname + location.search);
+    return go('#/login');
+  }
+
+  app.innerHTML = shell('بنتأكد من حسابك…');
+  let user = null;
+  for (let i = 0; i < 24 && !user; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    try {
+      user = await DB.currentUser();
+    } catch (e) {}
+  }
+  history.replaceState(null, '', location.pathname + location.search);
+  if (user) return go('#/discover');
+  authNote = 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.';
+  return go('#/login');
+}
+
 async function render() {
   if (poll) {
     clearInterval(poll);
     poll = null;
   }
+  if (isAuthHash()) return finishAuthLink();
   let user = null;
   try {
     user = await DB.currentUser();
