@@ -313,10 +313,10 @@ function personCard(p, user) {
     p.link === 'connected'
       ? `<a class="btn btn-secondary btn-sm" href="#/chat/${p.waveId}">${svg('chat')} افتح الشات</a>`
       : p.link === 'sent'
-      ? `<button class="btn btn-secondary btn-sm" disabled>${svg('check')} اتبعت</button>`
+      ? `<button class="btn btn-secondary btn-sm" disabled>${svg('check')} مستني رد</button>`
       : p.link === 'incoming'
-      ? `<a class="btn btn-secondary btn-sm" href="#/connections">واردلك Wave</a>`
-      : `<button class="btn btn-primary btn-sm" data-wave="${p.id}">${svg('wave')} Wave</button>`;
+      ? `<a class="btn btn-secondary btn-sm" href="#/connections">${svg('wave')} واصلك Wave</a>`
+      : `<button class="btn btn-primary btn-sm" data-wave="${p.id}">${svg('wave')} ابعت Wave</button>`;
 
   return `<div class="card person-card">
     <div class="person-top">
@@ -382,7 +382,7 @@ async function viewDiscover(user) {
                 load();
               } catch (ex) {
                 btn.disabled = false;
-                btn.textContent = 'Wave';
+                btn.innerHTML = `${svg('wave')} ابعت Wave`;
               }
             })
           );
@@ -447,7 +447,7 @@ async function viewConnections() {
             ${
               connected.length
                 ? `<div class="list">${connected
-                    .map((w) => row(w, `<a class="btn btn-secondary btn-sm" href="#/chat/${w.id}">شات</a>`))
+                    .map((w) => row(w, `<a class="btn btn-secondary btn-sm" href="#/chat/${w.id}">افتح الشات</a>`))
                     .join('')}</div>`
                 : `<p class="muted">مفيش اتصالات لسه.</p>`
             }`;
@@ -624,7 +624,7 @@ async function viewProfile(user) {
         <button class="btn btn-primary" type="submit">احفظ</button>
       </form>
       <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
-      <div class="credit">${brand('sm')}<span>تصميم وبناء أحمد ربيع</span></div>
+      <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
       ${tabbar('profile', {})}
     </div></div>`,
     mount() {
