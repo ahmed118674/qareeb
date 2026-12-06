@@ -139,6 +139,8 @@ const localApi = {
 
   onAuthChange() {},
 
+  async markOnboarded() {},
+
   async verifyRecovery() {
     throw new Error('لينك الاسترجاع بيشتغل على النسخة الحقيقية بس');
   },
@@ -276,7 +278,7 @@ const supabaseApi = {
 
   async currentUser() {
     const p = await myProfile();
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -320,6 +322,13 @@ const supabaseApi = {
       redirectTo: location.origin + '/',
     });
     if (error) throw error;
+  },
+
+  // بيسجل إن صاحب الحساب شاف المقدمة خلاص، عشان متظهرلوش تاني.
+  async markOnboarded() {
+    const p = await myProfile();
+    if (!p) return;
+    await client.from('profiles').update({ onboarded: true }).eq('id', p.id);
   },
 
   // بيتحقق من التوكن اللي في لينك الاسترجاع ويفتح جلسة.
