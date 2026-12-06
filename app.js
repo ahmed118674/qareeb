@@ -263,10 +263,16 @@ async function viewSignup() {
           if (data.interests.length < 2) return (err.textContent = 'اختار اهتمامين على الأقل');
           try {
             const res = await DB.signUp(data);
+            // تأكيد الإيميل مقفول، فالحساب بيفتح على طول. لو رجع من غير جلسة (حالة نادرة) بنبعته يسجل دخول.
             if (res && res.session) return go('#/discover');
-            return go('#/check-email?email=' + encodeURIComponent(data.email));
+            return go('#/login?note=created');
           } catch (ex) {
-            return (err.textContent = ex.message || 'حصلت مشكلة، جرب تاني');
+            const m = String(ex.message || '');
+            return (err.textContent = /already registered|already exists/i.test(m)
+              ? 'الإيميل ده معمول له حساب قبل كده. سجل دخول بدل ما تعمل حساب جديد.'
+              : /rate limit/i.test(m)
+              ? 'الموقع مش قادر يعمل حسابات جديدة دلوقتي. جرب بعد شوية.'
+              : m || 'حصلت مشكلة، جرب تاني');
           }
         }
         step += 1;
@@ -290,7 +296,9 @@ async function viewSignup() {
 
 async function viewLogin() {
   const qs = location.hash.split('?')[1] || '';
-  const note = /note=saved/.test(qs)
+  const note = /note=created/.test(qs)
+    ? 'حسابك اتعمل. سجل دخول وخلاص.'
+    : /note=saved/.test(qs)
     ? 'كلمة السر اتغيرت خلاص. سجل دخول بالكلمة الجديدة.'
     : /note=expired/.test(qs)
     ? 'اللينك ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.'
