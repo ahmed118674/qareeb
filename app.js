@@ -335,8 +335,8 @@ async function viewReset() {
   return {
     html: `<div class="screen"><div class="wrap narrow">
       <div class="appbar"><a class="btn-icon" href="#/login">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">كلمة سر جديدة</h1></div></div>
-      <div class="card"><p class="muted" style="margin:0">اختار كلمة سر جديدة لحسابك، ٦ حروف على الأقل.</p></div>
-      <form class="form" id="f" style="margin-top:16px">
+      <p class="muted" style="margin:16px 0 4px">اختار كلمة سر جديدة لحسابك، ٦ حروف على الأقل.</p>
+      <form class="form" id="f">
         <div class="field"><label>كلمة السر الجديدة</label><input id="p1" type="password" dir="ltr" autocomplete="new-password" placeholder="٦ حروف على الأقل" /></div>
         <div class="field"><label>اكتبها تاني</label><input id="p2" type="password" dir="ltr" autocomplete="new-password" /></div>
         <p class="error-text" id="err"></p>
