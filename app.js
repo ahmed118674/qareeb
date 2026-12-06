@@ -737,6 +737,9 @@ async function viewProfile(user) {
         <div class="field"><label>السنة</label><div class="chips" id="years">
           ${CONFIG.years.map((y) => `<button type="button" class="chip ${user.year === y ? 'on' : ''}" data-year="${esc(y)}">${esc(y)}</button>`).join('')}
         </div></div>
+        <div class="field"><label>سببك</label><div class="chips" id="reasons">
+          ${CONFIG.reasons.map((r) => `<button type="button" class="chip ${user.reason === r.id ? 'on' : ''}" data-reason="${r.id}">${esc(r.label)}</button>`).join('')}
+        </div></div>
         <div class="field"><label>اهتماماتك</label><div class="chips" id="ints">${chips(CONFIG.interests, user.interests || [], 'interest')}</div></div>
         <button class="btn btn-primary" type="submit">احفظ</button>
         <p class="muted" id="save-note" style="text-align:center;min-height:18px"></p>
@@ -747,11 +750,19 @@ async function viewProfile(user) {
     </div></div>`,
     mount() {
       let year = user.year;
+      let reason = user.reason;
       let interests = [...(user.interests || [])];
       app.querySelectorAll('[data-year]').forEach((b) =>
         b.addEventListener('click', () => {
           year = b.getAttribute('data-year');
           app.querySelectorAll('[data-year]').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+        })
+      );
+      app.querySelectorAll('[data-reason]').forEach((b) =>
+        b.addEventListener('click', () => {
+          reason = b.getAttribute('data-reason');
+          app.querySelectorAll('[data-reason]').forEach((x) => x.classList.remove('on'));
           b.classList.add('on');
         })
       );
@@ -786,7 +797,7 @@ async function viewProfile(user) {
         btn.disabled = true;
         if (note) note.textContent = 'بيتحفظ…';
         try {
-          await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, interests });
+          await DB.updateProfile({ name: app.querySelector('#name').value.trim() || user.name, year, reason, interests });
           if (note) note.textContent = 'اتحفظ ✓';
           btn.disabled = false;
           setTimeout(render, 800);
