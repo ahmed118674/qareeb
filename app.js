@@ -382,7 +382,8 @@ async function viewDiscover(user) {
             })
           );
         } catch (ex) {
-          slot.innerHTML = errorState(ex.message);
+          console.error(ex);
+          slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
         }
@@ -459,7 +460,8 @@ async function viewConnections() {
             })
           );
         } catch (ex) {
-          slot.innerHTML = errorState(ex.message);
+          console.error(ex);
+          slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
         }
@@ -505,7 +507,8 @@ async function viewMessages() {
                 href: '#/discover',
               });
         } catch (ex) {
-          slot.innerHTML = errorState(ex.message);
+          console.error(ex);
+          slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
         }
