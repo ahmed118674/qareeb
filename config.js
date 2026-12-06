@@ -36,5 +36,8 @@ export const CONFIG = {
 
   // قاعدة البيانات (Supabase).
   // سيبها فاضية = التطبيق يشتغل تجريبي على المتصفح بس.
-  supabase: { url: '', anonKey: '' },
+  supabase: {
+    url: 'https://hmdplcyrzlsabqtlhwnz.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhtZHBsY3lyemxzYWJxdGxod256Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1OTAwMjksImV4cCI6MjExMjE2NjAyOX0.VkJr_OHXG2mxmhQg_L226ajrzSwjHk0iwjxvY_vZ2wY',
+  },
 };
