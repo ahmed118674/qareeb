@@ -808,6 +808,7 @@ async function finishAuthLink() {
     return go('#/login');
   }
 
+  const wasRecovery = /type=recovery/.test(location.hash);
   app.innerHTML = shell('بنتأكد من حسابك…');
   let user = null;
   for (let i = 0; i < 24 && !user; i++) {
@@ -816,9 +817,8 @@ async function finishAuthLink() {
       user = await DB.currentUser();
     } catch (e) {}
   }
-  const isRecovery = /type=recovery/.test(location.hash);
   history.replaceState(null, '', location.pathname + location.search);
-  if (user) return go(isRecovery ? '#/reset' : '#/discover');
+  if (user) return go(wasRecovery ? '#/reset' : '#/discover');
   authNote = 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.';
   return go('#/login');
 }
@@ -851,6 +851,24 @@ async function render() {
 }
 
 window.addEventListener('hashchange', render);
+
+// لو Supabase شال التوكن من اللينك قبل ما الشاشة تقرا الهاش، بنعرف من الحدث ده.
+if (DB.onAuthChange) {
+  DB.onAuthChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      if (location.hash !== '#/reset') go('#/reset');
+      return;
+    }
+    if (event === 'SIGNED_IN') {
+      const h = location.hash;
+      if (!h || h === '#' || h === '#/' || /^#\/onboarding/.test(h) || /^#\/login/.test(h)) go('#/discover');
+      else render();
+      return;
+    }
+    render();
+  });
+}
+
 window.addEventListener('online', () => render());
 window.addEventListener('offline', () => render());
 render();
