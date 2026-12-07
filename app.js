@@ -1790,7 +1790,14 @@ async function viewProfile(user) {
           const r = await enablePush();
           pushBtn.disabled = false;
           const note = app.querySelector('#push-note');
-          if (note) note.textContent = r === 'ok' ? 'مفعّلة على الجهاز ده' : r === 'denied' ? 'مقفولة من إعدادات المتصفح' : pushNoteText();
+          // الرسالة بتتحدد من حالة الإذن نفسها: لو المستخدم قفل الرسالة من غير ما يوافق،
+          // الإذن بيفضل "لسه ماسألناش" ومش صح نقوله إنها مقفولة من إعدادات المتصفح.
+          if (note) {
+            if (r === 'ok') note.textContent = 'مفعّلة على الجهاز ده';
+            else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') note.textContent = 'مقفولة من إعدادات المتصفح';
+            else if (r === 'denied') note.textContent = 'محتاج توافق على الإشعارات عشان تشتغل';
+            else note.textContent = pushNoteText();
+          }
           pushBtn.textContent = r === 'ok' ? 'مفعّلة' : 'فعّل';
         });
       }
