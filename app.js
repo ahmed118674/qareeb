@@ -9,6 +9,12 @@ let chatsCache = null;
 let connCache = null;
 let chatCache = { id: null, html: null };
 let discoverCache = null;
+function clearScreenCaches() {
+  chatsCache = null;
+  connCache = null;
+  discoverCache = null;
+  chatCache = { id: null, html: null };
+}
 
 // رقم الرسايل اللي لسه متقريتش على تاب "رسايل"
 async function paintTabBadges() {
@@ -207,7 +213,7 @@ function emptyState({ icon = 'users', title, text, cta, href }) {
 }
 
 const chatSkeleton = () =>
-  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div class="grow"><div class="name"></div><div class="sub"></div></div></div><div class="msgs"></div><form class="composer"><input placeholder="اكتب رسالة…" autocomplete="off" /><button type="submit" aria-label="ابعت">${svg('send')}</button></form></div>`;
+  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div class="grow"><div class="name"></div><div class="sub"></div></div></div><div class="msgs"></div><div class="composer"><input placeholder="اكتب رسالة…" autocomplete="off" /><button type="button" aria-label="ابعت">${svg('send')}</button></div></div>`;
 
 // مفيش كروت تحميل نابضة خلاص: الشاشة بتتعرض فاضية والمحتوى بيملا مكانه
 const skeletons = () => '';
@@ -508,6 +514,7 @@ async function viewReset() {
           // كلمة السر بتتغير، فالجلسة الحالية مش هتشتغل بعد كده — بنسجل خروج نظيف ونبعته يسجل دخول.
           try {
             await DB.signOut();
+            clearScreenCaches();
           } catch (e) {}
           go('#/login?note=saved');
         } catch (ex) {
@@ -630,7 +637,11 @@ async function viewDiscover(user) {
           );
         } catch (ex) {
           console.error(ex);
-          if (discoverCache) { slot.innerHTML = discoverCache; return; }
+          if (discoverCache) {
+            slot.innerHTML = discoverCache;
+            toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
+            return;
+          }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
@@ -722,7 +733,10 @@ async function viewConnections() {
           );
         } catch (ex) {
           console.error(ex);
-          if (connCache) return;
+          if (connCache) {
+            toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
+            return;
+          }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
@@ -778,7 +792,10 @@ async function viewMessages() {
           paintTabBadges();
         } catch (ex) {
           console.error(ex);
-          if (chatsCache) return;
+          if (chatsCache) {
+            toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
+            return;
+          }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
@@ -1725,6 +1742,7 @@ async function viewProfile(user) {
       });
       app.querySelector('#out').addEventListener('click', async () => {
         await DB.signOut();
+            clearScreenCaches();
         go('#/onboarding/1');
       });
     },
@@ -1980,11 +1998,9 @@ async function render() {
   if (!sameAsCache) app.innerHTML = out.html;
   if (out.mount) out.mount();
   paintTabBadges();
-  if (!/^#\/chat\//.test(hash) && !/^#\/messages$/.test(hash)) {
-    pollTab = setInterval(() => {
-      if (!document.hidden) paintTabBadges();
-    }, 12000);
-  }
+  pollTab = setInterval(() => {
+    if (!document.hidden) paintTabBadges();
+  }, 12000);
 }
 
 window.addEventListener('hashchange', render);
