@@ -264,6 +264,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 
 /* ---------- الشات ---------- */
 .chat { display: flex; flex-direction: column; height: var(--app-h, 100dvh); min-height: 0; }
+.screen.chat { width: 100%; max-width: 480px; margin: 0 auto; }
 .chat-head {
   display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4);
   background: var(--surface); border-bottom: 1px solid var(--border);
