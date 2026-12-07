@@ -5,6 +5,8 @@ const app = document.getElementById('app');
 let poll = null;
 let pollTab = null;
 let chatCh = null;
+let chatsCache = null;
+let connCache = null;
 
 // رقم الرسايل اللي لسه متقريتش على تاب "رسايل"
 async function paintTabBadges() {
@@ -208,6 +210,10 @@ const chatSkeleton = () =>
 const skeletons = (n = 3) =>
   `<div class="stack">${Array.from({ length: n })
     .map(() => `<div class="skeleton sk-card"></div>`)
+    .join('')}</div>`;
+const skeletonRows = (n = 2) =>
+  `<div class="stack">${Array.from({ length: n })
+    .map(() => `<div class="skeleton sk-row"></div>`)
     .join('')}</div>`;
 
 function errorState(msg, id = 'retry') {
@@ -643,7 +649,7 @@ async function viewConnections() {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">اتصالات</h1><p class="muted">Wave واصلك، واللي بعته، والاتصالات اللي اتقبلت.</p></div></div>
       ${offlineBar()}
-      <div id="slot">${skeletons(2)}</div>
+      <div id="slot">${connCache || skeletonRows(2)}</div>
       ${tabbar('connections', {})}
     </div></div>`,
     mount() {
@@ -690,6 +696,7 @@ async function viewConnections() {
                 : `<p class="muted">مفيش اتصالات لسه.</p>`
             }`;
 
+          connCache = slot.innerHTML;
           slot.querySelectorAll('[data-accept]').forEach((b) =>
             b.addEventListener('click', async () => {
               b.disabled = true;
@@ -716,6 +723,7 @@ async function viewConnections() {
           );
         } catch (ex) {
           console.error(ex);
+          if (connCache) return;
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
@@ -733,7 +741,7 @@ async function viewMessages() {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">رسايل</h1></div></div>
       ${offlineBar()}
-      <div id="slot">${skeletons(2)}</div>
+      <div id="slot">${chatsCache || skeletonRows(2)}</div>
       ${tabbar('messages', {})}
     </div></div>`,
     mount() {
@@ -763,6 +771,7 @@ async function viewMessages() {
                 href: '#/discover',
               });
           // بنغيّر القايمة بس لو حاجة اتغيرت فعلاً
+          chatsCache = html;
           if (slot.dataset.html !== html) {
             slot.dataset.html = html;
             slot.innerHTML = html;
@@ -770,6 +779,7 @@ async function viewMessages() {
           paintTabBadges();
         } catch (ex) {
           console.error(ex);
+          if (chatsCache) return;
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
