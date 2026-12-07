@@ -642,6 +642,8 @@ async function viewDiscover(user) {
           try {
             const wid = await DB.sendWave(btn.getAttribute('data-wave'));
             if (wid) notifyPeer(wid, 'wave');
+            // بنعلّم الكارت على طول: لو التحديث اللي بعده رجع نفس القايمة، الزرار مايفضلش واقف على «بيتبعت…»
+            btn.outerHTML = `<button class="btn btn-secondary btn-sm" disabled>${svg('check')} مستني رد</button>`;
             load();
           } catch (ex) {
             btn.disabled = false;
