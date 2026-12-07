@@ -468,11 +468,28 @@ async function viewDiscover(user) {
         <p class="muted" style="color:var(--primary-dark);font-weight:600">انت هنا عشان ${esc(reasonOf(user.reason).label)}</p>
         <p class="muted" style="margin-top:4px">بنوريك الطلبة في كليتك اللي ليهم نفس السبب.</p>
       </div>
+      ${
+        installAvailable() && !localStorage.getItem('qareeb_install_asked') && Number(localStorage.getItem('qareeb_visits') || '0') >= 2
+          ? `<div class="push-nudge" id="install-nudge"><span>خلي قريب على شاشتك الرئيسية، بتفتحه بضغطة</span><button type="button" class="btn btn-secondary btn-sm" id="install-on">ثبّت</button><button type="button" class="btn-icon" id="install-x" aria-label="قفل">✕</button></div>`
+          : ''
+      }
       <div class="section-title"><h3>ناس حواليك</h3><span class="muted" id="count"></span></div>
       <div id="slot">${skeletons(3)}</div>
       ${tabbar('discover', { waves: 0 })}
     </div></div>`,
     mount() {
+      const nudge = app.querySelector('#install-nudge');
+      if (nudge) {
+        nudge.querySelector('#install-x').addEventListener('click', () => {
+          localStorage.setItem('qareeb_install_asked', '1');
+          nudge.remove();
+        });
+        nudge.querySelector('#install-on').addEventListener('click', async () => {
+          const r = await doInstall();
+          if (r === 'accepted') localStorage.setItem('qareeb_install_asked', '1');
+          if (r !== 'dismissed') nudge.remove();
+        });
+      }
       const load = async () => {
         const slot = app.querySelector('#slot');
         slot.innerHTML = skeletons(3);
@@ -893,6 +910,14 @@ async function viewProfile(user) {
         <div class="list-row">
           <div class="grow"><div style="font-weight:600">نطاق التطبيق</div><div class="muted">${esc(CONFIG.faculty)}</div></div>
         </div>
+        ${
+          installAvailable()
+            ? `<div class="list-row">
+          <div class="grow"><div style="font-weight:600">ثبّت قريب على جهازك</div><div class="muted" id="install-note">${esc(installHint())}</div></div>
+          <button class="btn btn-secondary btn-sm" type="button" id="install-btn">ثبّت</button>
+        </div>`
+            : ''
+        }
         <div class="list-row">
           <div class="grow"><div style="font-weight:600">الإشعارات</div><div class="muted" id="push-note">${esc(pushNoteText())}</div></div>
           <button class="btn btn-secondary btn-sm" type="button" id="push-btn">${esc(pushBtnText())}</button>
@@ -948,6 +973,24 @@ async function viewProfile(user) {
         })
       );
       app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
+      const installBtn = app.querySelector('#install-btn');
+      if (installBtn) {
+        installBtn.addEventListener('click', async () => {
+          installBtn.disabled = true;
+          const r = await doInstall();
+          installBtn.disabled = false;
+          const note = app.querySelector('#install-note');
+          if (r === 'accepted') {
+            localStorage.setItem('qareeb_install_asked', '1');
+            installBtn.textContent = 'اتثبتت';
+            if (note) note.textContent = 'التطبيق بقى على شاشتك الرئيسية';
+          } else if (r === 'dismissed') {
+            installBtn.textContent = 'ثبّت';
+          } else if (note) {
+            note.textContent = installHint();
+          }
+        });
+      }
       const pushBtn = app.querySelector('#push-btn');
       if (pushBtn) {
         pushBtn.addEventListener('click', async () => {
@@ -1114,6 +1157,40 @@ function urlB64ToUint8Array(base64String) {
   return out;
 }
 
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstall = e;
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstall = null;
+  localStorage.setItem('qareeb_install_asked', '1');
+});
+
+function installAvailable() {
+  return !isStandalone();
+}
+
+function installHint() {
+  if (isIOS()) return 'على الآيفون: زر المشاركة ← «إضافة إلى الشاشة الرئيسية»';
+  return 'من قائمة المتصفح (⋮) اختار «تثبيت التطبيق»';
+}
+
+async function doInstall() {
+  if (!installAvailable()) return 'installed';
+  if (deferredInstall && deferredInstall.prompt) {
+    try {
+      deferredInstall.prompt();
+      const res = await deferredInstall.userChoice;
+      deferredInstall = null;
+      return res && res.outcome === 'accepted' ? 'accepted' : 'dismissed';
+    } catch (e) {
+      return 'error';
+    }
+  }
+  return isIOS() ? 'ios' : 'manual';
+}
+
 function pushAvailable() {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
@@ -1176,6 +1253,9 @@ async function notifyPeer(waveId, kind) {
 }
 
 async function render() {
+  try {
+    localStorage.setItem('qareeb_visits', String(Number(localStorage.getItem('qareeb_visits') || '0') + 1));
+  } catch (e) {}
   if (poll) {
     clearInterval(poll);
     poll = null;
