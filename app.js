@@ -797,12 +797,18 @@ async function viewProfile(user) {
       );
       app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
       app.querySelector('#visible').addEventListener('change', async (e) => {
-        const want = e.target.checked;
+        const sw = e.target;
+        const want = sw.checked;
+        if (sw.dataset.saving === '1') return;
+        sw.dataset.saving = '1';
+        sw.disabled = true;
         try {
           await DB.updateProfile({ visible: want });
           render();
         } catch (ex) {
-          e.target.checked = !want;
+          sw.checked = !want;
+          sw.disabled = false;
+          sw.dataset.saving = '0';
           showErr(e.target.closest('.list-row'), 'مش قادرين نغيّر ده دلوقتي. جرب تاني.');
         }
       });

@@ -290,7 +290,7 @@ const supabaseApi = {
 
   async currentUser() {
     const p = await myProfile();
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -362,9 +362,12 @@ const supabaseApi = {
     const p = await myProfile();
     const patch = { name, year, reason, interests };
     if (typeof visible === 'boolean') patch.visible = visible;
-    const { error } = await client.from('profiles').update(patch).eq('id', p.id);
+    const clean = {};
+    Object.keys(patch).forEach((k) => { if (patch[k] !== undefined) clean[k] = patch[k]; });
+    const { error } = await client.from('profiles').update(clean).eq('id', p.id);
     if (error) throw error;
-    clearProfileCache();
+    cachedProfile = Object.assign({}, p, clean);
+    cachedProfileId = p.id;
   },
 
   async listDiscover() {
