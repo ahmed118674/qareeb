@@ -230,7 +230,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 }
 @keyframes shimmer { 0% { background-position: 100% 0 } 100% { background-position: 0 0 } }
 .sk-card { height: 132px; border-radius: var(--r-card); }
-.sk-row { height: 64px; border-radius: 12px; }
+.sk-row { height: 71px; border-radius: 12px; }
 .sk-line { height: 12px; border-radius: 6px; }
 
 .empty { text-align: center; padding: var(--s8) var(--s4); }
