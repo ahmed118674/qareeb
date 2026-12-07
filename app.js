@@ -32,6 +32,28 @@ async function paintTabBadges() {
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initial = (n) => String(n || '؟').trim()[0] || '؟';
+
+// الأفاتار: صورة لو موجودة، وإلا دايرة الحرف
+const avatarHtml = (name, url, cls = '') =>
+  url
+    ? `<div class="avatar ${cls} has-photo"><img src="${esc(url)}" alt="" loading="lazy" /></div>`
+    : `<div class="avatar ${cls}">${esc(initial(name))}</div>`;
+
+// بنصغّر الصورة في المتصفح قبل الرفع، عشان صورة موبايل ١٢ ميجا متبقاش صفحة بطيئة
+async function shrinkImage(file, max = 800, quality = 0.82) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * scale));
+  const h = Math.max(1, Math.round(bmp.height * scale));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', quality));
+  if (!blob) throw new Error('encode failed');
+  return blob;
+}
 const reasonOf = (id) => CONFIG.reasons.find((r) => r.id === id) || { label: id, icon: 'link' };
 const go = (hash) => {
   if (location.hash === hash) render();
@@ -90,6 +112,7 @@ const P = {
   refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   x: '<path d="M18 6L6 18"/><path d="M6 6l12 12"/>',
+  camera: '<path d="M4 8.5h3l1.8-2h6.4l1.8 2h3v10.5H4z"/><circle cx="12" cy="13.5" r="3.4"/>',
   hand: '<path d="M7 11.5V6a1.5 1.5 0 0 1 3 0v5"/><path d="M10 11V4.5a1.5 1.5 0 0 1 3 0V11"/><path d="M13 11V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M16 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1.5a6 6 0 0 1-6-6v-3.5a1.5 1.5 0 0 1 3 0"/>',
 };
 const svg = (name, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24">${P[name] || ''}</svg>`;
@@ -512,7 +535,7 @@ function personCard(p, user) {
 
   return `<div class="card person-card">
     <div class="person-top">
-      <div class="avatar">${esc(initial(p.name))}</div>
+      ${avatarHtml(p.name, p.avatar)}
       <div class="grow">
         <div class="name">${esc(p.name)}</div>
         <div class="sub">${esc(p.year)} · ${esc(reason.label)}</div>
@@ -722,7 +745,7 @@ async function viewMessages() {
             ? `<div class="list">${chats
                 .map(
                   (c) => `<a class="list-row" href="#/chat/${c.id}">
-                    <div class="avatar sm">${esc(initial(c.user.name))}</div>
+                    ${avatarHtml(c.user.name, c.user.avatar, 'sm')}
                     <div class="grow">
                       <div style="font-weight:600">${esc(c.user.name)}</div>
                       <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage || 'ابدأ الكلام')}</div>
@@ -1045,7 +1068,7 @@ async function viewChat(user, match) {
     html: `<div class="screen chat">
       <div class="chat-head">
         <a class="btn-icon" href="#/messages">${svg('back')}</a>
-        <div class="avatar sm">${esc(initial(other.name))}</div>
+        ${avatarHtml(other.name, other.avatar, 'sm')}
         <div class="grow"><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
         <button type="button" class="btn-icon" id="chat-more" aria-label="خيارات">⋯</button>
       </div>
@@ -1457,8 +1480,12 @@ async function viewProfile(user) {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">حسابي</h1></div>${demoBadge()}</div>
       <div class="card" style="text-align:center;padding:24px">
-        <div class="avatar lg" style="margin:0 auto 12px">${esc(initial(user.name))}</div>
+        <div class="avatar-wrap" style="margin:0 auto 12px">
+          ${avatarHtml(user.name, user.avatar, 'lg')}
+          <button type="button" class="avatar-badge" id="avatar-btn" aria-label="غيّر الصورة">${svg('camera')}</button>
+        </div>
         <h2>${esc(user.name)}</h2>
+        ${user.avatar ? `<button type="button" class="btn btn-ghost btn-sm" id="avatar-del">شيل الصورة</button>` : ''}
         <p class="muted">${esc(user.year)} · ${esc(CONFIG.faculty)}</p>
         <div class="row" style="justify-content:center;margin-top:10px">
           <span class="chip soft">${svg(reasonOf(user.reason).icon)} ${esc(reasonOf(user.reason).label)}</span>
@@ -1520,6 +1547,45 @@ async function viewProfile(user) {
       let reason = user.reason;
       let interests = [...(user.interests || [])];
       bindMoreChips(app);
+      const avatarBtn = app.querySelector('#avatar-btn');
+      if (avatarBtn) {
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = 'image/*';
+        picker.style.display = 'none';
+        document.body.appendChild(picker);
+        picker.addEventListener('change', async () => {
+          const f = picker.files && picker.files[0];
+          if (!f) return;
+          if (!/^image\//.test(f.type)) return toast('اختار صورة بس (JPG أو PNG).');
+          if (f.size > 12 * 1024 * 1024) return toast('الصورة كبيرة أوي. جرب صورة أصغر من ١٢ ميجا.');
+          toast('بنجهّز الصورة…');
+          try {
+            const blob = await shrinkImage(f);
+            await DB.uploadAvatar(blob);
+            toast('الصورة اتغيرت');
+            render();
+          } catch (e) {
+            toast(/image|decode|bitmap|source|unsupported/i.test(String((e && e.message) || '')) ? 'المتصفح مش عارف يفتح الصورة دي. جرب JPG أو PNG.' : 'الصورة ماترفعتش. جرب تاني.');
+          } finally {
+            picker.value = '';
+          }
+        });
+        avatarBtn.addEventListener('click', () => picker.click());
+      }
+      const avatarDel = app.querySelector('#avatar-del');
+      if (avatarDel)
+        avatarDel.addEventListener('click', async () => {
+          avatarDel.disabled = true;
+          try {
+            await DB.removeAvatar();
+            toast('الصورة اتشالت');
+            render();
+          } catch (e) {
+            avatarDel.disabled = false;
+            toast('مش قادرين نشيل الصورة. جرب تاني.');
+          }
+        });
       (async () => {
         const slot = app.querySelector('#blocked-slot');
         if (!slot) return;

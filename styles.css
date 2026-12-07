@@ -149,6 +149,14 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .chips .chip.extra.on { display: inline-flex; }
 .chip-more { border-style: dashed; background: transparent; color: var(--text-2); font-weight: 600; }
 .chip-more:hover { color: var(--text); border-color: var(--text-2); }
+.avatar.has-photo { padding: 0; overflow: hidden; background: var(--surface); }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar-wrap { position: relative; display: inline-block; }
+.avatar-badge {
+  position: absolute; inset-inline-end: -2px; bottom: -2px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--primary); color: #fff; display: grid; place-items: center; border: 2px solid var(--surface); cursor: pointer;
+}
+.avatar-badge svg { width: 15px; height: 15px; stroke: #fff; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .person-more { align-self: flex-start; margin-inline-start: auto; font-size: 18px; line-height: 1; }
 .toast {
   position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translate(-50%, 12px);

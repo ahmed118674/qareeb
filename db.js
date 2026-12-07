@@ -217,6 +217,12 @@ const localApi = {
     return [];
   },
 
+  async uploadAvatar() {
+    throw new Error('الصور على النسخة الحقيقية بس');
+  },
+
+  async removeAvatar() {},
+
   async block() {},
 
   async unblock() {},
@@ -373,7 +379,7 @@ const supabaseApi = {
 
   async currentUser() {
     const p = await myProfile();
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '' } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -456,7 +462,7 @@ const supabaseApi = {
   async listDiscover() {
     const me = await myProfile();
     const { data: people, error } = await client
-      .from('profiles').select('id,name,year,reason,interests,faculty')
+      .from('profiles').select('id,name,year,reason,interests,faculty,avatar_url')
       .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id);
     if (error) throw error;
     const blocked = await this.blocks();
@@ -470,7 +476,7 @@ const supabaseApi = {
           if (w.status === 'accepted') link = 'connected';
           else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
         }
-        return { ...u, near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
+        return { ...u, avatar: u.avatar_url || '', near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
       })
       .sort((a, b) => b.compat - a.compat);
   },
@@ -480,8 +486,11 @@ const supabaseApi = {
     const { data: waves, error } = await client.from('waves').select('id,from_id,to_id,status,created_at').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
     if (error) throw error;
     const ids = [...new Set((waves || []).flatMap((w) => [w.from_id, w.to_id]))];
-    const { data: people } = await client.from('profiles').select('id,name,year,reason,interests').in('id', ids);
-    const byId = (id) => (people || []).find((p) => p.id === id) || { name: '؟' };
+    const { data: people } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url').in('id', ids);
+    const byId = (id) => {
+      const p = (people || []).find((x) => x.id === id);
+      return p ? { ...p, avatar: p.avatar_url || '' } : { name: '؟' };
+    };
     const blocked = await this.blocks();
     const otherOf = (w) => (w.from_id === me.id ? w.to_id : w.from_id);
     const keep = (w) => blocked.indexOf(otherOf(w)) < 0;
@@ -560,6 +569,28 @@ const supabaseApi = {
     if (error) throw error;
   },
 
+  // الصورة: بنصغّرها في المتصفح الأول، وبعدين بنرفعها في فولدر صاحب الحساب
+  async uploadAvatar(blob) {
+    const me = await myProfile();
+    const path = me.id + '/avatar.jpg';
+    const { error } = await client.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    if (error) throw error;
+    const { data } = client.storage.from('avatars').getPublicUrl(path);
+    const url = data.publicUrl + '?v=' + Date.now();
+    const { error: e2 } = await client.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+    if (e2) throw e2;
+    cachedProfile = Object.assign({}, me, { avatar_url: url });
+    return url;
+  },
+
+  async removeAvatar() {
+    const me = await myProfile();
+    await client.storage.from('avatars').remove([me.id + '/avatar.jpg']);
+    const { error } = await client.from('profiles').update({ avatar_url: null }).eq('id', me.id);
+    if (error) throw error;
+    cachedProfile = Object.assign({}, me, { avatar_url: null });
+  },
+
   async sendWave(toId) {
     const me = await myProfile();
     const { data, error } = await client
@@ -581,7 +612,7 @@ const supabaseApi = {
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
     const blocked = await this.blocks();
     if (blocked.indexOf(otherId) >= 0) return null;
-    const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
+    const { data: other } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url').eq('id', otherId).single();
     const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen,deleted_at').eq('wave_id', waveId).order('created_at');
     const { data: hiddenRows } = await client.from('message_hides').select('message_id');
     const hiddenSet = {};
@@ -596,7 +627,7 @@ const supabaseApi = {
       reactions = (rs || []).map((r) => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji }));
     }
     return {
-      id: w.id, user: other,
+      id: w.id, user: other ? { ...other, avatar: other.avatar_url || '' } : null,
       messages: visible.map((m) => ({ id: m.id, text: m.deleted_at ? '' : m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen, deleted: !!m.deleted_at })),
       reactions,
     };
