@@ -237,8 +237,9 @@ const localApi = {
     const w = s.waves.find((x) => x.id === waveId);
     if (!w || w.status !== 'accepted' || (w.fromId !== me.id && w.toId !== me.id)) return null;
     const other = pub(s.users.find((u) => u.id === (w.fromId === me.id ? w.toId : w.fromId)));
-    const messages = s.messages.filter((m) => m.waveId === waveId)
-      .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt, seen: !!m.seen }));
+    const messages = s.messages
+      .filter((m) => m.waveId === waveId && !(s.messageHides || []).some((h) => h.messageId === m.id && h.userId === me.id))
+      .map((m) => ({ id: m.id, text: m.deleted ? '' : m.text, mine: m.fromId === me.id, createdAt: m.createdAt, seen: !!m.seen, deleted: !!m.deleted }));
     const ids = messages.map((m) => m.id);
     const reactions = (s.reactions || []).filter((r) => ids.indexOf(r.messageId) >= 0);
     return { id: w.id, user: other, messages, reactions };
@@ -269,6 +270,27 @@ const localApi = {
     s.messages.forEach((m) => {
       if (m.waveId === waveId && m.fromId !== me.id) m.seen = true;
     });
+    lsWrite(s);
+  },
+
+  async deleteMessage(messageId, forEveryone) {
+    const s = state();
+    const me = meOf(s);
+    if (forEveryone) {
+      const m = s.messages.find((x) => x.id === messageId && x.fromId === me.id);
+      if (m) m.deleted = true;
+    } else {
+      s.messageHides = s.messageHides || [];
+      s.messageHides.push({ messageId, userId: me.id });
+    }
+    lsWrite(s);
+  },
+
+  async hideChat(waveId) {
+    const s = state();
+    const me = meOf(s);
+    s.chatHides = s.chatHides || [];
+    s.chatHides.push({ waveId, userId: me.id, at: now() });
     lsWrite(s);
   },
 
@@ -461,10 +483,17 @@ const supabaseApi = {
     (unseen || []).forEach((m) => {
       counts[m.wave_id] = (counts[m.wave_id] || 0) + 1;
     });
+    const { data: hides } = await client.from('chat_hides').select('wave_id,hidden_at');
+    const hiddenAt = {};
+    (hides || []).forEach((h) => {
+      hiddenAt[h.wave_id] = h.hidden_at;
+    });
     for (const w of connected) {
       const { data: msgs } = await client.from('messages').select('text,created_at').eq('wave_id', w.id).order('created_at', { ascending: false }).limit(1);
       const last = msgs && msgs[0];
-      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt: last ? last.created_at : w.createdAt, unread: counts[w.id] || 0 });
+      const lastAt = last ? last.created_at : w.createdAt;
+      if (hiddenAt[w.id] && new Date(lastAt) <= new Date(hiddenAt[w.id])) continue;
+      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt, unread: counts[w.id] || 0 });
     }
     return chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
@@ -489,8 +518,14 @@ const supabaseApi = {
     if (w.from_id !== me.id && w.to_id !== me.id) return null;
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
     const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
-    const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen').eq('wave_id', waveId).order('created_at');
-    const ids = (msgs || []).map((m) => m.id);
+    const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen,deleted_at').eq('wave_id', waveId).order('created_at');
+    const { data: hiddenRows } = await client.from('message_hides').select('message_id');
+    const hiddenSet = {};
+    (hiddenRows || []).forEach((h) => {
+      hiddenSet[h.message_id] = true;
+    });
+    const visible = (msgs || []).filter((m) => !hiddenSet[m.id]);
+    const ids = visible.map((m) => m.id);
     let reactions = [];
     if (ids.length) {
       const { data: rs } = await client.from('reactions').select('message_id,user_id,emoji').in('message_id', ids);
@@ -498,7 +533,7 @@ const supabaseApi = {
     }
     return {
       id: w.id, user: other,
-      messages: (msgs || []).map((m) => ({ id: m.id, text: m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen })),
+      messages: visible.map((m) => ({ id: m.id, text: m.deleted_at ? '' : m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen, deleted: !!m.deleted_at })),
       reactions,
     };
   },
@@ -518,6 +553,27 @@ const supabaseApi = {
     const { error } = await client
       .from('messages').update({ seen: true })
       .eq('wave_id', waveId).neq('from_id', me.id).eq('seen', false);
+    if (error) throw error;
+  },
+
+  // حذف للطرفين (المرسل بس) أو حذف من عندي بس
+  async deleteMessage(messageId, forEveryone) {
+    const me = await myProfile();
+    if (forEveryone) {
+      const { error } = await client
+        .from('messages').update({ deleted_at: new Date().toISOString() })
+        .eq('id', messageId).eq('from_id', me.id);
+      if (error) throw error;
+      return;
+    }
+    const { error } = await client.from('message_hides').upsert({ message_id: messageId, user_id: me.id }, { onConflict: 'message_id,user_id' });
+    if (error) throw error;
+  },
+
+  // حذف المحادثة من عندي: بتختفي من قايمتي، وترجع لو وصلت رسالة جديدة
+  async hideChat(waveId) {
+    const me = await myProfile();
+    const { error } = await client.from('chat_hides').upsert({ wave_id: waveId, user_id: me.id, hidden_at: new Date().toISOString() }, { onConflict: 'wave_id,user_id' });
     if (error) throw error;
   },
 

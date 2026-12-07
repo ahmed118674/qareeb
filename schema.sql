@@ -263,3 +263,42 @@ create policy "reactions update own" on public.reactions for update to authentic
 
 drop policy if exists "reactions delete own" on public.reactions;
 create policy "reactions delete own" on public.reactions for delete to authenticated using (user_id = auth.uid());
+
+-- حذف الرسايل والمحادثات
+alter table public.messages add column if not exists deleted_at timestamptz;
+
+drop policy if exists "messages delete own" on public.messages;
+create policy "messages delete own" on public.messages
+ for update to authenticated using (from_id = auth.uid()) with check (from_id = auth.uid());
+
+create table if not exists public.message_hides (
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (message_id, user_id)
+);
+alter table public.message_hides enable row level security;
+drop policy if exists "message hides own" on public.message_hides;
+create policy "message hides own" on public.message_hides for all to authenticated
+ using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create table if not exists public.chat_hides (
+  wave_id uuid not null references public.waves(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  hidden_at timestamptz not null default now(),
+  primary key (wave_id, user_id)
+);
+alter table public.chat_hides enable row level security;
+drop policy if exists "chat hides own" on public.chat_hides;
+create policy "chat hides own" on public.chat_hides for all to authenticated
+ using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- اللي عنده اتصال مقبول يقدر يقرا بروفايل التاني حتى لو مخفي من اكتشف
+drop policy if exists "profiles read connected" on public.profiles;
+create policy "profiles read connected" on public.profiles for select to authenticated using (
+  exists (
+    select 1 from public.waves w
+    where w.status = 'accepted'
+      and ((w.from_id = auth.uid() and w.to_id = profiles.id) or (w.to_id = auth.uid() and w.from_id = profiles.id))
+  )
+);

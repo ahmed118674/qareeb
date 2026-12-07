@@ -693,6 +693,64 @@ async function viewMessages() {
           if (r) r.addEventListener('click', load);
         }
       };
+      // ضغطة طويلة (أو كليك يمين) على المحادثة = حذفها من عندي
+      const slotEl = app.querySelector('#slot');
+      const cSheet = chatSheet();
+      let rowTimer = null;
+      const openChatMenu = (waveId) => {
+        if (!waveId) return;
+        cSheet.dataset.wave = waveId;
+        cSheet.hidden = false;
+      };
+      cSheet.onclick = async (e) => {
+        const act = e.target.closest('button[data-act]');
+        if (!act) return;
+        const kind = act.getAttribute('data-act');
+        const id = cSheet.dataset.wave;
+        cSheet.hidden = true;
+        if (kind !== 'del' || !id) return;
+        try {
+          await DB.hideChat(id);
+          load();
+        } catch (ex) {
+          showErr(slotEl, 'المحادثة ماحذفتش. جرب تاني.');
+        }
+      };
+      const startRowPress = (e) => {
+        const row = e.target.closest ? e.target.closest('.list-row') : null;
+        if (!row) return;
+        const waveId = (row.getAttribute('href') || '').split('/').pop();
+        const t = e.touches && e.touches[0];
+        const x0 = t ? t.clientX : 0;
+        const y0 = t ? t.clientY : 0;
+        let moved = false;
+        clearTimeout(rowTimer);
+        rowTimer = setTimeout(() => {
+          if (!moved) openChatMenu(waveId);
+        }, 500);
+        const mv = (ev) => {
+          const p = ev.touches && ev.touches[0];
+          if (!p) return;
+          if (Math.abs(p.clientX - x0) > 10 || Math.abs(p.clientY - y0) > 10) {
+            moved = true;
+            clearTimeout(rowTimer);
+          }
+        };
+        const end = () => {
+          clearTimeout(rowTimer);
+          slotEl.removeEventListener('touchmove', mv);
+          slotEl.removeEventListener('touchend', end);
+        };
+        slotEl.addEventListener('touchmove', mv, { passive: true });
+        slotEl.addEventListener('touchend', end, { passive: true });
+      };
+      slotEl.addEventListener('touchstart', startRowPress, { passive: true });
+      slotEl.addEventListener('contextmenu', (e) => {
+        const row = e.target.closest ? e.target.closest('.list-row') : null;
+        if (!row) return;
+        e.preventDefault();
+        openChatMenu((row.getAttribute('href') || '').split('/').pop());
+      });
       load();
       poll = setInterval(() => {
         if (!document.hidden) load();
@@ -727,6 +785,47 @@ function reactPicker() {
   return p;
 }
 
+// منيو الضغطة الطويلة: ريأكشن + حذف
+function msgSheet() {
+  let s = document.getElementById('msg-sheet');
+  if (s) return s;
+  s = document.createElement('div');
+  s.id = 'msg-sheet';
+  s.className = 'msg-sheet';
+  s.hidden = true;
+  s.innerHTML = `<div class="sheet-card">
+    <div class="sheet-emojis">${REACT_EMOJIS.map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join('')}</div>
+    <button type="button" class="sheet-row danger" data-act="all">حذف للطرفين</button>
+    <button type="button" class="sheet-row" data-act="me">حذف من عندي بس</button>
+    <button type="button" class="sheet-row" data-act="cancel">إلغاء</button>
+  </div>`;
+  document.body.appendChild(s);
+  s.addEventListener('click', (e) => {
+    if (e.target === s) s.hidden = true;
+  });
+  return s;
+}
+
+// شيت حذف المحادثة من قايمة رسايل
+function chatSheet() {
+  let s = document.getElementById('chat-sheet');
+  if (s) return s;
+  s = document.createElement('div');
+  s.id = 'chat-sheet';
+  s.className = 'msg-sheet';
+  s.hidden = true;
+  s.innerHTML = `<div class="sheet-card">
+    <p class="muted" style="padding:4px 12px 8px;margin:0">هتتشال من عندك انت بس. اتصالك بيه والنسخة اللي عنده مش بيتأثرو.</p>
+    <button type="button" class="sheet-row danger" data-act="del">حذف المحادثة</button>
+    <button type="button" class="sheet-row" data-act="cancel">إلغاء</button>
+  </div>`;
+  document.body.appendChild(s);
+  s.addEventListener('click', (e) => {
+    if (e.target === s) s.hidden = true;
+  });
+  return s;
+}
+
 function showReactPicker(bubbleEl) {
   const p = reactPicker();
   p.dataset.msg = bubbleEl.getAttribute('data-id') || '';
@@ -757,7 +856,7 @@ async function viewChat(user, match) {
   }
   const tick = (m) => (m.mine ? `<span class="tick" data-tick="${m.seen ? '1' : '0'}">${m.seen ? '✓✓' : '✓'}</span>` : '');
   const bubble = (m) =>
-    `<div class="msg-row ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}"><div class="bubble ${m.mine ? 'me' : 'them'}" data-id="${esc(m.id)}">${esc(m.text)}<span class="t">${clock(m.createdAt)}${tick(m)}</span></div><div class="reacts" data-reacts="${esc(m.id)}"></div></div>`;
+    `<div class="msg-row ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}"><div class="bubble ${m.mine ? 'me' : 'them'}${m.deleted ? ' deleted' : ''}" data-id="${esc(m.id)}">${m.deleted ? 'اتحذفت الرسالة' : esc(m.text)}<span class="t">${clock(m.createdAt)}${m.deleted ? '' : tick(m)}</span></div><div class="reacts" data-reacts="${esc(m.id)}"></div></div>`;
   const emptyMsgs = `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
   const paint = (msgs) => (msgs.length ? msgs.map(bubble).join('') : emptyMsgs);
 
@@ -827,6 +926,72 @@ async function viewChat(user, match) {
         paintReacts(msgId);
       };
 
+      // بلاصة الرسالة اللي اتحذفت للطرفين
+      const paintDeleted = (msgId) => {
+        const b = list.querySelector('.bubble[data-id="' + msgId + '"]');
+        if (!b || b.classList.contains('deleted')) return;
+        const m = shown.find((x) => x.id === msgId) || {};
+        b.classList.add('deleted');
+        b.innerHTML = 'اتحذفت الرسالة<span class="t">' + clock(m.createdAt || new Date().toISOString()) + '</span>';
+      };
+
+      const markDeleted = (msgId) => {
+        const m = shown.find((x) => x.id === msgId);
+        if (m) {
+          m.deleted = true;
+          m.text = '';
+        }
+        reactions = reactions.filter((r) => r.messageId !== msgId);
+        const box = list.querySelector('.reacts[data-reacts="' + msgId + '"]');
+        if (box) box.innerHTML = '';
+        paintDeleted(msgId);
+      };
+
+      const deleteMsg = async (msgId, forEveryone) => {
+        if (!msgId) return;
+        try {
+          await DB.deleteMessage(msgId, forEveryone);
+          if (forEveryone) {
+            markDeleted(msgId);
+            if (chatCh) DB.sendChatEvent(chatCh, 'delete', { from: me, id: msgId });
+          } else {
+            const row = list.querySelector('.msg-row[data-msg="' + msgId + '"]');
+            if (row) row.remove();
+            shown = shown.filter((x) => x.id !== msgId);
+          }
+        } catch (e) {
+          const p = app.querySelector('#send-err');
+          if (p) p.textContent = 'الرسالة ماحذفتش. جرب تاني.';
+        }
+      };
+
+      const sheet = msgSheet();
+      const openMsgMenu = (b) => {
+        const id = b.getAttribute('data-id');
+        const m = shown.find((x) => x.id === id) || {};
+        sheet.dataset.msg = id;
+        const allBtn = sheet.querySelector('[data-act="all"]');
+        if (allBtn) allBtn.hidden = !m.mine;
+        sheet.hidden = false;
+        picker.hidden = true;
+      };
+      sheet.onclick = (e) => {
+        const em = e.target.closest('button[data-emoji]');
+        if (em) {
+          const id = sheet.dataset.msg;
+          sheet.hidden = true;
+          react(id, em.getAttribute('data-emoji'));
+          return;
+        }
+        const act = e.target.closest('button[data-act]');
+        if (!act) return;
+        const kind = act.getAttribute('data-act');
+        const id = sheet.dataset.msg;
+        sheet.hidden = true;
+        if (kind === 'cancel' || !id) return;
+        deleteMsg(id, kind === 'all');
+      };
+
       const react = async (msgId, emoji) => {
         if (!msgId || !emoji) return;
         const cur = mineOn(msgId);
@@ -852,7 +1017,7 @@ async function viewChat(user, match) {
           let moved = false;
           clearTimeout(pressT);
           pressT = setTimeout(() => {
-            if (!moved) showReactPicker(b);
+            if (!moved) openMsgMenu(b);
           }, 420);
           const mv = (ev) => {
             const p = ev.touches && ev.touches[0];
@@ -906,6 +1071,12 @@ async function viewChat(user, match) {
         if (!row) return;
         react(row.getAttribute('data-msg'), chip.getAttribute('data-emoji'));
       });
+      list.addEventListener('contextmenu', (e) => {
+        const b = e.target.closest ? e.target.closest('.bubble') : null;
+        if (!b) return;
+        e.preventDefault();
+        openMsgMenu(b);
+      });
       list.addEventListener('scroll', () => {
         picker.hidden = true;
       }, { passive: true });
@@ -927,6 +1098,12 @@ async function viewChat(user, match) {
       };
 
       // علامة "اتقريت" بتتغيّر في مكانها على الرسالة، من غير إعادة رسم
+      const syncDeleted = (msgs) => {
+        msgs.forEach((m) => {
+          if (m.deleted) paintDeleted(m.id);
+        });
+      };
+
       const syncTicks = (msgs) => {
         msgs.forEach((m) => {
           if (!m.mine) return;
@@ -958,6 +1135,7 @@ async function viewChat(user, match) {
         const lastNew = msgs.length ? msgs[msgs.length - 1].id : null;
         if (msgs.length === shown.length && lastNew === lastShown) {
           syncTicks(msgs);
+          syncDeleted(msgs);
           return;
         }
         const grew = shown.length > 0 && msgs.length > shown.length && msgs[shown.length - 1].id === lastShown;
@@ -968,6 +1146,7 @@ async function viewChat(user, match) {
           paintAllReacts();
           if (stick) scrollDown();
           syncTicks(msgs);
+          syncDeleted(msgs);
           if (msgs.some((m) => !m.mine && !m.seen)) markSeen();
           return;
         }
@@ -978,6 +1157,7 @@ async function viewChat(user, match) {
         paintAllReacts();
         if (stick) scrollDown();
         syncTicks(msgs);
+        syncDeleted(msgs);
         if (added.some((m) => !m.mine && !m.seen)) markSeen();
       };
 
@@ -993,6 +1173,9 @@ async function viewChat(user, match) {
         } else if (kind === 'react') {
           if (!payload || !payload.id || payload.from === me) return;
           setLocal(payload.id, payload.from, payload.emoji || '');
+        } else if (kind === 'delete') {
+          if (!payload || !payload.id || payload.from === me) return;
+          markDeleted(payload.id);
         }
       }) : null;
       chatCh = ch;

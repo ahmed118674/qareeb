@@ -367,3 +367,21 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
   background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
+
+/* ---------- حذف الرسايل والمحادثات ---------- */
+.msg-sheet {
+  position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(15, 23, 42, .35);
+}
+.msg-sheet[hidden] { display: none; }
+.sheet-card {
+  width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--surface); border-radius: var(--r-l) var(--r-l) 0 0;
+  padding: var(--s3) var(--s3) calc(var(--s3) + env(safe-area-inset-bottom));
+}
+.sheet-emojis { display: flex; justify-content: space-around; padding: 4px 2px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.sheet-emojis button { font-size: 24px; line-height: 1; padding: 6px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
+.sheet-row { text-align: start; padding: 12px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--surface); font-size: 15px; color: var(--text); cursor: pointer; }
+.sheet-row.danger { color: #DC2626; border-color: #FCA5A5; }
+.bubble.deleted { font-style: italic; color: var(--text-2); background: transparent; border-style: dashed; }
+.bubble.me.deleted { color: rgba(255, 255, 255, .9); background: rgba(99, 91, 255, .55); border-color: transparent; }
