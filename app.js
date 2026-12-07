@@ -1091,6 +1091,13 @@ async function viewChat(user, match) {
     </div>`,
     mount() {
       const list = app.querySelector('#msgs');
+      // بنحدّث الكاش من الشاشة نفسها، فأي رسالة جديدة بتظهر فورًا في الزيارة الجاية
+      const syncChat = () => {
+        chatCache = { id: match[1], html: app.innerHTML };
+      };
+      try {
+        new MutationObserver(syncChat).observe(list, { childList: true, subtree: true });
+      } catch (e) {}
       const input = app.querySelector('#m');
       const typingEl = app.querySelector('#typing');
       const me = user.id;
