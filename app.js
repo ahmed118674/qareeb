@@ -564,6 +564,8 @@ function personCard(p, user) {
       ? `<button class="btn btn-secondary btn-sm" disabled>${svg('check')} مستني رد</button>`
       : p.link === 'incoming'
       ? `<a class="btn btn-secondary btn-sm" href="#/connections">${svg('wave')} واصلك Wave</a>`
+      : p.link === 'declined'
+      ? `<button class="btn btn-secondary btn-sm" disabled>${svg('x')} مرفوض</button>`
       : `<button class="btn btn-primary btn-sm" data-wave="${p.id}">${svg('wave')} ابعت Wave</button>`;
 
   return `<div class="card person-card">

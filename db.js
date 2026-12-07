@@ -176,6 +176,7 @@ const localApi = {
         if (w) {
           if (w.status === 'accepted') link = 'connected';
           else if (w.status === 'pending') link = w.fromId === me.id ? 'sent' : 'incoming';
+          else if (w.status === 'declined') link = 'declined';
         }
         return { ...pub(u), near: u.near || 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
       })
@@ -492,6 +493,7 @@ const supabaseApi = {
         if (w) {
           if (w.status === 'accepted') link = 'connected';
           else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
+          else if (w.status === 'declined') link = 'declined';
         }
         return { ...u, avatar: u.avatar_url || '', near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
       })
