@@ -444,5 +444,4 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .confirm-body { margin: 14px 0 0; line-height: 1.65; white-space: pre-line; }
 .btn-danger { background: var(--error); color: #fff; border: 0; }
 
-.admin-removed { margin-top: 10px; }
-.admin-removed summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--text-2); font-size: 14px; }
+.story-step { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }

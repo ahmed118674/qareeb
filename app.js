@@ -613,19 +613,35 @@ function storyThumb(s) {
   return `<span class="story-img story-text-img">${esc(t.slice(0, 24) || 'كلام')}</span>`;
 }
 
+function storyGroups(list) {
+  const map = new Map();
+  (list || []).forEach((s) => {
+    const k = s.user && s.user.id ? s.user.id : 'me';
+    if (!map.has(k)) map.set(k, { user: s.user, mine: !!s.mine, items: [] });
+    map.get(k).items.push(s);
+  });
+  const groups = [...map.values()];
+  groups.forEach((g) => g.items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)));
+  groups.sort((a, b) => (a.mine ? -1 : b.mine ? 1 : new Date(b.items[0].createdAt) - new Date(a.items[0].createdAt)));
+  return groups;
+}
+
 function storyBarHtml(list) {
   storyList = list || [];
-  const mine = storyList.find((s) => s.mine);
-  const others = storyList.filter((s) => !s.mine);
-  const cell = (s) => `<button type="button" class="story-item" data-story="${esc(s.id)}">
-      <span class="story-ring${s.seen && !s.mine ? ' story-ring-seen' : ''}">${storyThumb(s)}</span>
-      <span class="story-name">${esc(s.mine ? 'استوريك' : String(s.user.name || '').split(' ')[0])}</span>
+  const groups = storyGroups(storyList);
+  const cell = (g) => {
+    const seenAll = !g.mine && g.items.every((s) => s.seen);
+    const first = g.items[0];
+    return `<button type="button" class="story-item" data-story-user="${esc(g.user && g.user.id ? g.user.id : 'me')}">
+      <span class="story-ring${seenAll ? ' story-ring-seen' : ''}">${storyThumb(first)}</span>
+      <span class="story-name">${esc(g.mine ? 'استوريك' : String((g.user && g.user.name) || '').split(' ')[0])}</span>
     </button>`;
+  };
   const add = `<button type="button" class="story-item" id="story-add">
       <span class="story-ring story-add-ring"><span class="story-plus">+</span></span>
       <span class="story-name">استوري</span>
     </button>`;
-  return `<div class="story-bar" id="story-bar">${add}${mine ? cell(mine) : ''}${others.map(cell).join('')}</div>`;
+  return `<div class="story-bar" id="story-bar">${add}${groups.map(cell).join('')}</div>`;
 }
 
 function storyOverlay(inner) {
@@ -668,128 +684,48 @@ function confirmDialog(opts) {
 }
 
 async function loadAdminPanels(app) {
-  const reqSlot = app.querySelector('#admin-requests-slot');
   const usersSlot = app.querySelector('#admin-users-slot');
-  const removedSlot = app.querySelector('#admin-removed-slot');
   const reportsSlot = app.querySelector('#admin-reports-slot');
-  const empty = (t) => `<div class="list-row"><div class="grow"><div class="muted">${t}</div></div></div>`;
-  const row = (u, action) => `<div class="list-row">
-      <div class="avatar sm">${esc(initial(u.name))}</div>
-      <div class="grow"><div style="font-weight:600">${esc(u.name || '')}${u.is_admin ? ' <span class="chip soft">أدمن</span>' : ''}</div>
-      <div class="muted" dir="ltr" style="text-align:right">${esc(u.email || '')}</div></div>
-      ${action}
-    </div>`;
-
-  if (reqSlot) {
+  if (usersSlot) {
     try {
-      const all = await DB.adminListUsers();
-      const pending = all.filter((u) => u.status === 'pending' && !u.deleted_at);
-      reqSlot.innerHTML = pending.length
-        ? pending
-            .map((u) =>
-              row(
-                u,
-                `<button class="btn btn-primary btn-sm" data-ok-user="${esc(u.id)}">قبول</button>
-                 <button class="btn btn-ghost btn-sm" style="color:var(--error)" data-no-user="${esc(u.id)}">رفض</button>`
-              )
-            )
-            .join('')
-        : empty('مفيش طلبات جديدة');
-      reqSlot.querySelectorAll('[data-ok-user]').forEach((b) =>
-        b.addEventListener('click', async () => {
-          b.disabled = true;
-          try {
-            await DB.adminSetStatus(b.getAttribute('data-ok-user'), 'approved');
-            toast('اتقبل');
-            render();
-          } catch (e) {
-            b.disabled = false;
-            toast('مش قادرين نقبل الطلب. جرب تاني.');
-          }
-        })
-      );
-      reqSlot.querySelectorAll('[data-no-user]').forEach((b) =>
-        b.addEventListener('click', async () => {
-          b.disabled = true;
-          try {
-            await DB.adminSetStatus(b.getAttribute('data-no-user'), 'rejected');
-            toast('اترفض');
-            render();
-          } catch (e) {
-            b.disabled = false;
-            toast('مش قادرين نرفض الطلب. جرب تاني.');
-          }
-        })
-      );
-
-      const active = all.filter((u) => !u.deleted_at && u.status !== 'pending');
-      if (usersSlot)
-        usersSlot.innerHTML = active.length
-          ? active
-              .map((u) =>
-                row(
-                  u,
-                  u.is_admin
-                    ? ''
-                    : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">شيل</button>`
-                )
-              )
-              .join('')
-          : empty('مفيش مستخدمين');
-      if (usersSlot)
-        usersSlot.querySelectorAll('[data-del-user]').forEach((b) =>
-          b.addEventListener('click', () => {
-            const id = b.getAttribute('data-del-user');
-            const name = b.getAttribute('data-name');
-            const email = b.getAttribute('data-email');
-            confirmDialog({
-              title: 'شيل حساب',
-              body: `متأكد إنك عايز تشيل «${name}» (${email}) من التطبيق؟\nمش هيعرف يدخل تاني، ومش هيظهر لحد في اكتشف ولا في لستات حد، وكل شاتاته مع الناس التانية هتتشال.\nشاتك انت معاه هيفضل زي ما هو بكل رسايليه.`,
-              okLabel: 'شيل الحساب',
-              errText: 'الحساب مش اتشال. جرب تاني.',
-              onOk: async () => {
-                await DB.adminRemoveAccount(id);
-                toast('الحساب اتشال');
-                render();
-              },
-            });
-          })
-        );
-
-      const removed = all.filter((u) => u.deleted_at);
-      if (removedSlot)
-        removedSlot.innerHTML = removed.length
-          ? removed
-              .map((u) =>
-                row(
-                  u,
-                  `<button class="btn btn-secondary btn-sm" data-restore-user="${esc(u.id)}">رجّعه</button>`
-                )
-              )
-              .join('')
-          : empty('مفيش حد مشال');
-      if (removedSlot)
-        removedSlot.querySelectorAll('[data-restore-user]').forEach((b) =>
-          b.addEventListener('click', async () => {
-            b.disabled = true;
-            try {
-              await DB.adminRestoreAccount(b.getAttribute('data-restore-user'));
-              toast('ات رجّع');
+      const users = await DB.adminListUsers();
+      usersSlot.innerHTML = users
+        .map(
+          (u) => `<div class="list-row">
+        <div class="avatar sm">${esc(initial(u.name))}</div>
+        <div class="grow"><div style="font-weight:600">${esc(u.name || '')}${u.is_admin ? ' <span class="chip soft">أدمن</span>' : ''}</div>
+        <div class="muted" dir="ltr" style="text-align:right">${esc(u.email || '')}</div></div>
+        ${
+          u.is_admin
+            ? ''
+            : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">شيل</button>`
+        }
+      </div>`
+        )
+        .join('');
+      usersSlot.querySelectorAll('[data-del-user]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const id = b.getAttribute('data-del-user');
+          const name = b.getAttribute('data-name');
+          const email = b.getAttribute('data-email');
+          confirmDialog({
+            title: 'شيل حساب',
+            body: `متأكد إنك عايز تشيل «${name}» (${email}) من التطبيق؟\nمش هيعرف يدخل تاني، ومش هيظهر لحد في اكتشف ولا في لستات حد، وكل شاتاته مع الناس التانية هتتشال.\nشاتك انت معاه هيفضل زي ما هو بكل رسايليه.`,
+            okLabel: 'شيل الحساب',
+            errText: 'الحساب مش اتشال. جرب تاني.',
+            onOk: async () => {
+              await DB.adminRemoveAccount(id);
+              toast('الحساب اتمسح');
               render();
-            } catch (e) {
-              b.disabled = false;
-              toast('مش قادرين نرجّعه. جرب تاني.');
-            }
-          })
-        );
+            },
+          });
+        })
+      );
     } catch (e) {
       console.error(e);
-      if (reqSlot) reqSlot.innerHTML = empty('مش قادرين نجيب المستخدمين');
-      if (usersSlot) usersSlot.innerHTML = '';
-      if (removedSlot) removedSlot.innerHTML = '';
+      usersSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب المستخدمين</div></div></div>`;
     }
   }
-
   if (reportsSlot) {
     try {
       const reports = await DB.adminReports();
@@ -802,10 +738,10 @@ async function loadAdminPanels(app) {
           <div class="muted">${esc(timeAgo(r.created_at))}</div></div></div>`
             )
             .join('')
-        : empty('مفيش بلاغات');
+        : `<div class="list-row"><div class="grow"><div class="muted">مفيش بلاغات</div></div></div>`;
     } catch (e) {
       console.error(e);
-      reportsSlot.innerHTML = empty('مش قادرين نجيب البلاغات');
+      reportsSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب البلاغات</div></div></div>`;
     }
   }
 }
@@ -913,7 +849,19 @@ function storyViewersHtml(story) {
   return `<div class="story-views"><div style="font-weight:600">شافها ${list.length}</div><div class="muted">${esc(names)}</div></div>`;
 }
 
-function openStoryViewer(story) {
+function openStoryViewer(items, idx) {
+  const list = Array.isArray(items) ? items : [items];
+  const at = typeof idx === 'number' ? idx : 0;
+  const story = list[at];
+  if (!story) return;
+  const step =
+    list.length > 1
+      ? `<div class="story-step">
+          <button type="button" class="btn btn-ghost btn-sm" id="story-prev" ${at === 0 ? 'disabled' : ''}>السابق</button>
+          <span class="muted">${at + 1} / ${list.length}</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="story-next" ${at === list.length - 1 ? 'disabled' : ''}>التالي</button>
+        </div>`
+      : '';
   const { el, close } = storyOverlay(`
     <div class="story-head">
       ${avatarHtml(story.user.name, story.user.avatar, 'sm')}
@@ -926,6 +874,7 @@ function openStoryViewer(story) {
         : `<div class="story-photo story-text-photo"><div class="story-text-big">${esc(story.caption || '')}</div></div>`
     }
     ${story.mine ? storyViewersHtml(story) : ''}
+    ${step}
     <div class="story-actions">
       ${
         story.mine
@@ -935,12 +884,22 @@ function openStoryViewer(story) {
     </div>`);
   if (!story.mine) {
     story.seen = true;
-    const ring = document.querySelector(`[data-story="${story.id}"] .story-ring`);
-    if (ring) ring.classList.add('story-ring-seen');
     try {
       if (DB.viewStory) DB.viewStory(story.id).catch(() => {});
     } catch (e) {}
   }
+  const prev = el.querySelector('#story-prev');
+  if (prev)
+    prev.addEventListener('click', () => {
+      close();
+      openStoryViewer(list, at - 1);
+    });
+  const next = el.querySelector('#story-next');
+  if (next)
+    next.addEventListener('click', () => {
+      close();
+      openStoryViewer(list, at + 1);
+    });
   const del = el.querySelector('#story-del');
   if (del)
     del.addEventListener('click', async () => {
@@ -997,10 +956,11 @@ if (typeof document !== 'undefined' && !window.__qareebStoryWire) {
       openStoryStart();
       return;
     }
-    const cell = t.closest('[data-story]');
+    const cell = t.closest('[data-story-user]');
     if (cell) {
-      const s = storyList.find((x) => x.id === cell.getAttribute('data-story'));
-      if (s) openStoryViewer(s);
+      const uid = cell.getAttribute('data-story-user');
+      const g = storyGroups(storyList).find((x) => (x.user && x.user.id ? x.user.id : 'me') === uid);
+      if (g) openStoryViewer(g.items, 0);
     }
   });
 }
@@ -2036,13 +1996,8 @@ async function viewProfile(user) {
 
       ${
         user.isAdmin
-          ? `<div class="section-title"><h3>طلبات التسجيل</h3></div>
-      <div class="list" id="admin-requests-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
-      <div class="section-title"><h3>المستخدمين</h3></div>
+          ? `<div class="section-title"><h3>الإدارة</h3></div>
       <div class="list" id="admin-users-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
-      <details class="admin-removed"><summary>المشالين من التطبيق</summary>
-        <div class="list" id="admin-removed-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
-      </details>
       <div class="section-title"><h3>البلاغات</h3></div>
       <div class="list" id="admin-reports-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>`
           : ''
@@ -2092,7 +2047,6 @@ async function viewProfile(user) {
         <p class="muted" id="save-note" style="text-align:center;min-height:18px"></p>
       </form>
       <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
-      <button class="btn btn-ghost" id="del-account" style="margin-top:4px;color:var(--error);opacity:.85">حذف حساب</button>
       <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
       ${tabbar('profile', {})}
     </div></div>`,
@@ -2269,24 +2223,6 @@ async function viewProfile(user) {
           if (note) { note.textContent = 'مش قادرين نحفظ دلوقتي. جرب تاني.'; note.className = 'error-text'; }
         }
       });
-      const delAcc = app.querySelector('#del-account');
-      if (delAcc)
-        delAcc.addEventListener('click', () => {
-          confirmDialog({
-            title: 'حذف حسابك',
-            body: 'ده هيمسح نهائي ومش هينفع نرجّعه:\n• البروفايل بتاعك\n• الاستوريز بتاعتك\n• كل رسايلك وكل الشاتس اللي بينك وبين أي حد\n• الحظر والبلاغات\n• اشتراكات الإشعارات\n• حساب الدخول نفسه',
-            okLabel: 'احذف حسابي',
-            errText: 'الحساب متمسحش. جرب تاني.',
-            onOk: async () => {
-              await DB.deleteMyAccount();
-              try {
-                await DB.signOut();
-              } catch (e) {}
-              clearScreenCaches();
-              go('#/login');
-            },
-          });
-        });
       app.querySelector('#out').addEventListener('click', async () => {
         await DB.signOut();
             clearScreenCaches();
@@ -2506,25 +2442,6 @@ async function notifyPeer(waveId, kind) {
   } catch (e) {}
 }
 
-function accountStateHtml(user) {
-  const rejected = user.status === 'rejected';
-  const title = rejected ? 'طلبك اترفض' : 'حسابك مستني موافقة';
-  const body = rejected
-    ? 'معلش، طلب الانضمام بتاعك اترفض. لو في حاجة حصلت بالغلط كلمنا.'
-    : 'وصلنا طلبك وهو دلوقتي عند الإدارة. أول ما يتم القبول هتقدر تدخل وتشوف الناس اللي حواليك.';
-  return `<div class="screen"><div class="wrap">
-    <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">${esc(title)}</h1></div></div>
-    <div class="card" style="text-align:center;padding:26px">
-      <div class="avatar-wrap" style="margin:0 auto 14px">${avatarHtml(user.name, user.avatar, 'lg')}</div>
-      <h2 style="margin-bottom:6px">${esc(user.name || '')}</h2>
-      <p class="muted" dir="ltr" style="margin-bottom:14px">${esc(user.email || '')}</p>
-      <p style="line-height:1.7">${esc(body)}</p>
-    </div>
-    <button class="btn btn-ghost" id="state-out" style="margin-top:14px">تسجيل الخروج</button>
-    <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
-  </div></div>`;
-}
-
 async function render() {
   if (poll) {
     clearInterval(poll);
@@ -2545,17 +2462,6 @@ async function render() {
     user = await DB.currentUser();
   } catch (e) {
     console.error(e);
-  }
-
-  if (user && user.status && user.status !== 'approved') {
-    app.innerHTML = accountStateHtml(user);
-    const b = app.querySelector('#state-out');
-    if (b)
-      b.addEventListener('click', async () => {
-        await DB.signOut();
-        go('#/login');
-      });
-    return;
   }
 
   const hash = location.hash || '#/';
