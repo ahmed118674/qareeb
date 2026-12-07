@@ -397,7 +397,7 @@ const supabaseApi = {
         return null;
       }
     }
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '', isAdmin: p.is_admin === true } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '', isAdmin: p.is_admin === true, status: p.status || 'approved' } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -579,6 +579,24 @@ const supabaseApi = {
     const { data, error } = await client.rpc('admin_reports');
     if (error) throw error;
     return data || [];
+  },
+
+  async adminSetStatus(id, status) {
+    const { data, error } = await client.rpc('admin_set_status', { target: id, new_status: status });
+    if (error) throw error;
+    return data;
+  },
+
+  async adminRestoreAccount(id) {
+    const { data, error } = await client.rpc('admin_restore_account', { target: id });
+    if (error) throw error;
+    return data;
+  },
+
+  async deleteMyAccount() {
+    const { data, error } = await client.rpc('delete_my_account');
+    if (error) throw error;
+    return data;
   },
 
   async adminRemoveAccount(id) {
