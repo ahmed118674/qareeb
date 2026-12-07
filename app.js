@@ -665,12 +665,9 @@ async function viewChat(user, match) {
       })}</div></div>`,
     };
   }
-  const paint = () =>
-    chat.messages.length
-      ? chat.messages
-          .map((m) => `<div class="bubble ${m.mine ? 'me' : 'them'}">${esc(m.text)}<span class="t">${clock(m.createdAt)}</span></div>`)
-          .join('')
-      : `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
+  const bubble = (m) => `<div class="bubble ${m.mine ? 'me' : 'them'}">${esc(m.text)}<span class="t">${clock(m.createdAt)}</span></div>`;
+  const emptyMsgs = `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
+  const paint = (msgs) => (msgs.length ? msgs.map(bubble).join('') : emptyMsgs);
 
   return {
     html: `<div class="screen chat">
@@ -680,7 +677,7 @@ async function viewChat(user, match) {
         <div><div class="name">${esc(chat.user.name)}</div><div class="sub">${esc(chat.user.year || '')}</div></div>
       </div>
       ${offlineBar()}
-      <div class="msgs" id="msgs">${paint()}</div>
+      <div class="msgs" id="msgs">${paint(chat.messages)}</div>
       <p class="error-text" id="send-err" style="margin:0 16px 6px"></p>
       <form class="composer" id="c">
         <input id="m" placeholder="اكتب رسالة…" autocomplete="off" />
@@ -689,25 +686,71 @@ async function viewChat(user, match) {
     </div>`,
     mount() {
       const list = app.querySelector('#msgs');
-      list.scrollTop = list.scrollHeight;
+      const input = app.querySelector('#m');
+      let shown = chat.messages.slice();
+      let busy = false;
+
+      const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 90;
+      const scrollDown = () => {
+        list.scrollTop = list.scrollHeight;
+      };
+      scrollDown();
+
+      // بنحدّث الرسايل بس. خانة الكتابة وعناصرها مش بتتمس خالص، عشان الكيبورد ميتهزش ولا يقفل.
+      const apply = (msgs) => {
+        const lastShown = shown.length ? shown[shown.length - 1].id : null;
+        const lastNew = msgs.length ? msgs[msgs.length - 1].id : null;
+        if (msgs.length === shown.length && lastNew === lastShown) return;
+        const grew = shown.length > 0 && msgs.length > shown.length && msgs[shown.length - 1].id === lastShown;
+        if (!grew) {
+          const stick = nearBottom();
+          list.innerHTML = paint(msgs);
+          shown = msgs.slice();
+          if (stick) scrollDown();
+          return;
+        }
+        const stick = nearBottom();
+        msgs.slice(shown.length).forEach((m) => list.insertAdjacentHTML('beforeend', bubble(m)));
+        shown = msgs.slice();
+        if (stick) scrollDown();
+      };
+
       app.querySelector('#c').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const input = app.querySelector('#m');
         const text = input.value.trim();
-        if (!text) return;
-        input.value = '';
+        if (!text || busy) return;
+        busy = true;
+        const wasFocused = document.activeElement === input;
         try {
-          await DB.sendMessage(chat.id, text);
-          render();
+          const sent = await DB.sendMessage(chat.id, text);
+          input.value = '';
+          const msg = sent || { id: 'local-' + Date.now(), text, mine: true, createdAt: new Date().toISOString() };
+          apply(shown.concat([msg]));
+          scrollDown();
+          const p = app.querySelector('#send-err');
+          if (p) p.textContent = '';
         } catch (ex) {
           const p = app.querySelector('#send-err');
           if (p) p.textContent = 'الرسالة مابعتتش. جرب تاني.';
+        } finally {
+          busy = false;
+          if (wasFocused) {
+            try {
+              input.focus({ preventScroll: true });
+            } catch (e2) {
+              input.focus();
+            }
+          }
         }
       });
-      const count = chat.messages.length;
+
+      // مفيش render() هنا: بنضيف الجديد في القايمة بس، فمفيش فقدان تركيز ولا قفزة سكرول.
       poll = setInterval(async () => {
-        const fresh = await DB.getChat(chat.id);
-        if (fresh && fresh.messages.length !== count) render();
+        if (document.hidden) return;
+        try {
+          const fresh = await DB.getChat(chat.id);
+          if (fresh) apply(fresh.messages);
+        } catch (ex) {}
       }, 5000);
     },
   };

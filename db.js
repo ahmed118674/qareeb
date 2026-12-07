@@ -246,8 +246,10 @@ const localApi = {
     const me = meOf(s);
     const w = s.waves.find((x) => x.id === waveId);
     if (!w || w.status !== 'accepted') throw new Error('الشات مش مفتوح');
-    s.messages.push({ id: uid('m'), waveId, fromId: me.id, text, createdAt: now() });
+    const m = { id: uid('m'), waveId, fromId: me.id, text, createdAt: now() };
+    s.messages.push(m);
     lsWrite(s);
+    return { id: m.id, text: m.text, mine: true, createdAt: m.createdAt };
   },
 
   async badges() {
@@ -442,8 +444,11 @@ const supabaseApi = {
 
   async sendMessage(waveId, text) {
     const me = await myProfile();
-    const { error } = await client.from('messages').insert({ wave_id: waveId, from_id: me.id, text });
+    const { data, error } = await client
+      .from('messages').insert({ wave_id: waveId, from_id: me.id, text })
+      .select('id,text,created_at').single();
     if (error) throw error;
+    return { id: data.id, text: data.text, mine: true, createdAt: data.created_at };
   },
 
   async badges() {
