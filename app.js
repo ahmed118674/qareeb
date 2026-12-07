@@ -9,6 +9,16 @@ let chatsCache = null;
 let connCache = null;
 let chatCache = { id: null, html: null };
 let discoverCache = null;
+// أي شاشة بتعمل poll لازم تقفل اللي قبلها، وإلا الأول يفضل شغال في الخلفية
+// ويرمي أخطاء على شاشة تانية (ده اللي كان بيخلي "مش قادرين نحدّث" تظهر جوه الشات)
+function startPoll(fn, ms) {
+  if (poll) {
+    clearInterval(poll);
+    poll = null;
+  }
+  poll = setInterval(fn, ms);
+  return poll;
+}
 function clearScreenCaches() {
   chatsCache = null;
   connCache = null;
@@ -664,7 +674,7 @@ async function viewDiscover(user) {
       };
       load();
       // تحديث هادي كل ٤٥ ثانية: اللي بيدخل جديد بنفس سببك يظهر من غير ما تخرج من الشاشة وترجع
-      poll = setInterval(() => {
+      startPoll(() => {
         if (document.hidden) return;
         const slot = app.querySelector('#slot');
         if (!slot || !discoverCache) return;
@@ -784,6 +794,7 @@ async function viewMessages() {
     mount() {
       const load = async () => {
         const slot = app.querySelector('#slot');
+        if (!slot) return;
         try {
           const chats = await withTimeout(DB.listChats());
           const html = chats.length
@@ -884,7 +895,7 @@ async function viewMessages() {
         openChatMenu((row.getAttribute('href') || '').split('/').pop());
       });
       load();
-      poll = setInterval(() => {
+      startPoll(() => {
         if (!document.hidden) load();
       }, 8000);
     },  };
@@ -1531,7 +1542,7 @@ async function viewChat(user, match) {
       });
 
       // مفيش render() هنا: بنضيف الجديد في القايمة بس، فمفيش فقدان تركيز ولا قفزة سكرول.
-      poll = setInterval(async () => {
+      startPoll(async () => {
         if (document.hidden) return;
         try {
           const fresh = await DB.getChat(chat.id);
