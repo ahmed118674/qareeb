@@ -691,7 +691,8 @@ async function viewDiscover(user) {
         if (document.hidden) return;
         const slot = app.querySelector('#slot');
         if (!slot || !discoverCache) return;
-        if (slot.querySelector('button:disabled')) return;
+        // بنستنى بس لو فيه Wave بيتبعت دلوقتي — زرار «مستني رد» مقفول على الطول ومش معناه انتظار
+        if (slot.querySelector('button[data-wave]:disabled')) return;
         load(true);
       }, 45000);
 
