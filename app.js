@@ -684,48 +684,123 @@ function confirmDialog(opts) {
 }
 
 async function loadAdminPanels(app) {
+  const reqSlot = app.querySelector('#admin-requests-slot');
   const usersSlot = app.querySelector('#admin-users-slot');
+  const removedSlot = app.querySelector('#admin-removed-slot');
   const reportsSlot = app.querySelector('#admin-reports-slot');
-  if (usersSlot) {
+  const empty = (t) => `<div class="list-row"><div class="grow"><div class="muted">${t}</div></div></div>`;
+  const row = (u, action) => `<div class="list-row">
+      <div class="avatar sm">${esc(initial(u.name))}</div>
+      <div class="grow"><div style="font-weight:600">${esc(u.name || '')}${u.is_admin ? ' <span class="chip soft">أدمن</span>' : ''}</div>
+      <div class="muted" dir="ltr" style="text-align:right">${esc(u.email || '')}</div></div>
+      ${action}
+    </div>`;
+
+  if (reqSlot) {
     try {
-      const users = await DB.adminListUsers();
-      usersSlot.innerHTML = users
-        .map(
-          (u) => `<div class="list-row">
-        <div class="avatar sm">${esc(initial(u.name))}</div>
-        <div class="grow"><div style="font-weight:600">${esc(u.name || '')}${u.is_admin ? ' <span class="chip soft">أدمن</span>' : ''}</div>
-        <div class="muted" dir="ltr" style="text-align:right">${esc(u.email || '')}</div></div>
-        ${
-          u.is_admin
-            ? ''
-            : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">شيل</button>`
-        }
-      </div>`
-        )
-        .join('');
-      usersSlot.querySelectorAll('[data-del-user]').forEach((b) =>
-        b.addEventListener('click', () => {
-          const id = b.getAttribute('data-del-user');
-          const name = b.getAttribute('data-name');
-          const email = b.getAttribute('data-email');
-          confirmDialog({
-            title: 'شيل حساب',
-            body: `متأكد إنك عايز تشيل «${name}» (${email}) من التطبيق؟\nمش هيعرف يدخل تاني، ومش هيظهر لحد في اكتشف ولا في لستات حد، وكل شاتاته مع الناس التانية هتتشال.\nشاتك انت معاه هيفضل زي ما هو بكل رسايليه.`,
-            okLabel: 'شيل الحساب',
-            errText: 'الحساب مش اتشال. جرب تاني.',
-            onOk: async () => {
-              await DB.adminRemoveAccount(id);
-              toast('الحساب اتمسح');
-              render();
-            },
-          });
+      const all = await DB.adminListUsers();
+      const pending = all.filter((u) => u.status === 'pending' && !u.deleted_at);
+      reqSlot.innerHTML = pending.length
+        ? pending
+            .map((u) =>
+              row(
+                u,
+                `<button class="btn btn-primary btn-sm" data-ok-user="${esc(u.id)}">قبول</button>
+                 <button class="btn btn-ghost btn-sm" style="color:var(--error)" data-no-user="${esc(u.id)}">رفض</button>`
+              )
+            )
+            .join('')
+        : empty('مفيش طلبات جديدة');
+      reqSlot.querySelectorAll('[data-ok-user]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            await DB.adminSetStatus(b.getAttribute('data-ok-user'), 'approved');
+            toast('اتقبل');
+            render();
+          } catch (e) {
+            b.disabled = false;
+            toast('مش قادرين نقبل الطلب. جرب تاني.');
+          }
         })
       );
+      reqSlot.querySelectorAll('[data-no-user]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          try {
+            await DB.adminSetStatus(b.getAttribute('data-no-user'), 'rejected');
+            toast('اترفض');
+            render();
+          } catch (e) {
+            b.disabled = false;
+            toast('مش قادرين نرفض الطلب. جرب تاني.');
+          }
+        })
+      );
+
+      const active = all.filter((u) => !u.deleted_at && u.status !== 'pending');
+      if (usersSlot) {
+        usersSlot.innerHTML = active.length
+          ? active
+              .map((u) =>
+                row(
+                  u,
+                  u.is_admin
+                    ? ''
+                    : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">شيل</button>`
+                )
+              )
+              .join('')
+          : empty('مفيش مستخدمين');
+        usersSlot.querySelectorAll('[data-del-user]').forEach((b) =>
+          b.addEventListener('click', () => {
+            const id = b.getAttribute('data-del-user');
+            const name = b.getAttribute('data-name');
+            const email = b.getAttribute('data-email');
+            confirmDialog({
+              title: 'شيل حساب',
+              body: `متأكد إنك عايز تشيل «${name}» (${email}) من التطبيق؟\nمش هيعرف يدخل تاني، ومش هيظهر لحد في اكتشف ولا في لستات حد، وكل شاتاته مع الناس التانية هتتشال.\nشاتك انت معاه هيفضل زي ما هو بكل رسايليه.`,
+              okLabel: 'شيل الحساب',
+              errText: 'الحساب مش اتشال. جرب تاني.',
+              onOk: async () => {
+                await DB.adminRemoveAccount(id);
+                toast('الحساب اتشال');
+                render();
+              },
+            });
+          })
+        );
+      }
+
+      const removed = all.filter((u) => u.deleted_at);
+      if (removedSlot) {
+        removedSlot.innerHTML = removed.length
+          ? removed
+              .map((u) => row(u, `<button class="btn btn-secondary btn-sm" data-restore-user="${esc(u.id)}">رجّعه</button>`))
+              .join('')
+          : empty('مفيش حد مشال');
+        removedSlot.querySelectorAll('[data-restore-user]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            try {
+              await DB.adminRestoreAccount(b.getAttribute('data-restore-user'));
+              toast('ات رجّع');
+              render();
+            } catch (e) {
+              b.disabled = false;
+              toast('مش قادرين نرجّعه. جرب تاني.');
+            }
+          })
+        );
+      }
     } catch (e) {
       console.error(e);
-      usersSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب المستخدمين</div></div></div>`;
+      if (reqSlot) reqSlot.innerHTML = empty('مش قادرين نجيب المستخدمين');
+      if (usersSlot) usersSlot.innerHTML = '';
+      if (removedSlot) removedSlot.innerHTML = '';
     }
   }
+
   if (reportsSlot) {
     try {
       const reports = await DB.adminReports();
@@ -738,10 +813,10 @@ async function loadAdminPanels(app) {
           <div class="muted">${esc(timeAgo(r.created_at))}</div></div></div>`
             )
             .join('')
-        : `<div class="list-row"><div class="grow"><div class="muted">مفيش بلاغات</div></div></div>`;
+        : empty('مفيش بلاغات');
     } catch (e) {
       console.error(e);
-      reportsSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب البلاغات</div></div></div>`;
+      reportsSlot.innerHTML = empty('مش قادرين نجيب البلاغات');
     }
   }
 }
@@ -854,6 +929,10 @@ function openStoryViewer(items, idx) {
   const at = typeof idx === 'number' ? idx : 0;
   const story = list[at];
   if (!story) return;
+  const bars =
+    list.length > 1
+      ? `<div class="story-bars">${list.map((_, i) => `<span class="story-bar-seg${i <= at ? ' on' : ''}"></span>`).join('')}</div>`
+      : '';
   const step =
     list.length > 1
       ? `<div class="story-step">
@@ -863,14 +942,29 @@ function openStoryViewer(items, idx) {
         </div>`
       : '';
   const { el, close } = storyOverlay(`
+    ${bars}
     <div class="story-head">
       ${avatarHtml(story.user.name, story.user.avatar, 'sm')}
       <div class="grow"><div class="name">${esc(story.mine ? 'استوريك' : story.user.name)}</div><div class="sub">${esc(timeAgo(story.createdAt))}</div></div>
+      ${
+        story.mine
+          ? ''
+          : `<button type="button" class="btn-icon" id="story-menu" aria-label="خيارات">⋮</button>`
+      }
       <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
     </div>
     ${
+      story.mine
+        ? ''
+        : `<div class="story-menu" id="story-menu-box" hidden>
+            <button type="button" class="menu-item" id="story-report">إبلاغ</button>
+            <button type="button" class="menu-item" id="story-block">بلوك</button>
+            <button type="button" class="menu-item" id="story-hide">خبيها</button>
+          </div>`
+    }
+    ${
       story.url
-        ? `<div class="story-photo"><img src="${esc(story.url)}" alt="" />${story.caption ? `<div class="story-cap-over">${esc(story.caption)}</div>` : ''}</div>`
+        ? `<div class="story-photo"><img src="${esc(story.url)}" alt="" /></div>${story.caption ? `<div class="story-cap">${esc(story.caption)}</div>` : ''}`
         : `<div class="story-photo story-text-photo"><div class="story-text-big">${esc(story.caption || '')}</div></div>`
     }
     ${story.mine ? storyViewersHtml(story) : ''}
@@ -879,7 +973,7 @@ function openStoryViewer(items, idx) {
       ${
         story.mine
           ? `<button type="button" class="btn btn-ghost btn-sm" id="story-del">امسح الاستوري</button>`
-          : `<button type="button" class="btn btn-ghost btn-sm" id="story-hide">خبّيها</button><button type="button" class="btn btn-ghost btn-sm" id="story-report">بلّغ</button>`
+          : `<button type="button" class="btn btn-ghost btn-sm story-like${story.liked ? ' on' : ''}" id="story-like">❤ <span id="story-like-n">${story.likes || 0}</span></button>`
       }
     </div>`);
   if (!story.mine) {
@@ -888,6 +982,18 @@ function openStoryViewer(items, idx) {
       if (DB.viewStory) DB.viewStory(story.id).catch(() => {});
     } catch (e) {}
   }
+  let tx = null;
+  el.addEventListener('touchstart', (e) => { tx = e.touches && e.touches[0] ? e.touches[0].clientX : null; }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    if (tx == null) return;
+    const dx = (e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : tx) - tx;
+    tx = null;
+    if (Math.abs(dx) < 40) return;
+    const target = dx < 0 ? Math.min(at + 1, list.length - 1) : Math.max(at - 1, 0);
+    if (target === at) return;
+    close();
+    openStoryViewer(list, target);
+  });
   const prev = el.querySelector('#story-prev');
   if (prev)
     prev.addEventListener('click', () => {
@@ -899,6 +1005,41 @@ function openStoryViewer(items, idx) {
     next.addEventListener('click', () => {
       close();
       openStoryViewer(list, at + 1);
+    });
+  const menuBtn = el.querySelector('#story-menu');
+  const menuBox = el.querySelector('#story-menu-box');
+  if (menuBtn && menuBox) menuBtn.addEventListener('click', () => { menuBox.hidden = !menuBox.hidden; });
+  const likeBtn = el.querySelector('#story-like');
+  if (likeBtn)
+    likeBtn.addEventListener('click', async () => {
+      const on = likeBtn.classList.contains('on');
+      likeBtn.disabled = true;
+      try {
+        if (on) await DB.unlikeStory(story.id);
+        else await DB.likeStory(story.id);
+        story.liked = !on;
+        story.likes = Math.max(0, (story.likes || 0) + (on ? -1 : 1));
+        likeBtn.classList.toggle('on', !on);
+        const n = el.querySelector('#story-like-n');
+        if (n) n.textContent = story.likes;
+      } catch (e) {
+        toast('مش قادرين نسجل الإعجاب. جرب تاني.');
+      }
+      likeBtn.disabled = false;
+    });
+  const blockBtn = el.querySelector('#story-block');
+  if (blockBtn)
+    blockBtn.addEventListener('click', async () => {
+      blockBtn.disabled = true;
+      try {
+        await DB.block(story.user.id);
+        close();
+        toast('اتحظر');
+        render();
+      } catch (e) {
+        blockBtn.disabled = false;
+        toast('مش قادرين نحظر. جرب تاني.');
+      }
     });
   const del = el.querySelector('#story-del');
   if (del)
@@ -1996,8 +2137,13 @@ async function viewProfile(user) {
 
       ${
         user.isAdmin
-          ? `<div class="section-title"><h3>الإدارة</h3></div>
+          ? `<div class="section-title"><h3>طلبات التسجيل</h3></div>
+      <div class="list" id="admin-requests-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+      <div class="section-title"><h3>المستخدمين</h3></div>
       <div class="list" id="admin-users-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+      <details class="admin-removed"><summary>المشالين من التطبيق</summary>
+        <div class="list" id="admin-removed-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+      </details>
       <div class="section-title"><h3>البلاغات</h3></div>
       <div class="list" id="admin-reports-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>`
           : ''
@@ -2047,6 +2193,7 @@ async function viewProfile(user) {
         <p class="muted" id="save-note" style="text-align:center;min-height:18px"></p>
       </form>
       <button class="btn btn-ghost" id="out" style="margin-top:12px;color:var(--error)">تسجيل الخروج</button>
+      <button class="btn btn-ghost" id="del-account" style="margin-top:4px;color:var(--error);opacity:.85">حذف حساب</button>
       <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
       ${tabbar('profile', {})}
     </div></div>`,
@@ -2223,6 +2370,24 @@ async function viewProfile(user) {
           if (note) { note.textContent = 'مش قادرين نحفظ دلوقتي. جرب تاني.'; note.className = 'error-text'; }
         }
       });
+      const delAcc = app.querySelector('#del-account');
+      if (delAcc)
+        delAcc.addEventListener('click', () => {
+          confirmDialog({
+            title: 'حذف حسابك',
+            body: 'ده هيمسح نهائي ومش هينفع نرجّعه:\n• البروفايل بتاعك\n• الاستوريز بتاعتك\n• كل رسايلك وكل الشاتس اللي بينك وبين أي حد\n• الحظر والبلاغات\n• اشتراكات الإشعارات\n• حساب الدخول نفسه',
+            okLabel: 'احذف حسابي',
+            errText: 'الحساب متمسحش. جرب تاني.',
+            onOk: async () => {
+              await DB.deleteMyAccount();
+              try {
+                await DB.signOut();
+              } catch (e) {}
+              clearScreenCaches();
+              go('#/login');
+            },
+          });
+        });
       app.querySelector('#out').addEventListener('click', async () => {
         await DB.signOut();
             clearScreenCaches();
@@ -2442,6 +2607,25 @@ async function notifyPeer(waveId, kind) {
   } catch (e) {}
 }
 
+function accountStateHtml(user) {
+  const rejected = user.status === 'rejected';
+  const title = rejected ? 'طلبك اترفض' : 'حسابك مستني موافقة';
+  const body = rejected
+    ? 'معلش، طلب الانضمام بتاعك اترفض. لو في حاجة حصلت بالغلط كلمنا.'
+    : 'وصلنا طلبك وهو دلوقتي عند الإدارة. أول ما يتم القبول هتقدر تدخل وتشوف الناس اللي حواليك.';
+  return `<div class="screen"><div class="wrap">
+    <div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">${esc(title)}</h1></div></div>
+    <div class="card" style="text-align:center;padding:26px">
+      <div class="avatar-wrap" style="margin:0 auto 14px">${avatarHtml(user.name, user.avatar, 'lg')}</div>
+      <h2 style="margin-bottom:6px">${esc(user.name || '')}</h2>
+      <p class="muted" dir="ltr" style="margin-bottom:14px">${esc(user.email || '')}</p>
+      <p style="line-height:1.7">${esc(body)}</p>
+    </div>
+    <button class="btn btn-ghost" id="state-out" style="margin-top:14px">تسجيل الخروج</button>
+    <div class="credit">${brand('sm')}<span dir="ltr" lang="en">Built by Ahmed Rabea</span></div>
+  </div></div>`;
+}
+
 async function render() {
   if (poll) {
     clearInterval(poll);
@@ -2462,6 +2646,17 @@ async function render() {
     user = await DB.currentUser();
   } catch (e) {
     console.error(e);
+  }
+
+  if (user && user.status && user.status !== 'approved') {
+    app.innerHTML = accountStateHtml(user);
+    const b = app.querySelector('#state-out');
+    if (b)
+      b.addEventListener('click', async () => {
+        await DB.signOut();
+        go('#/login');
+      });
+    return;
   }
 
   const hash = location.hash || '#/';

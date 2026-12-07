@@ -397,7 +397,7 @@ const supabaseApi = {
         return null;
       }
     }
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '', isAdmin: p.is_admin === true } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '', isAdmin: p.is_admin === true, status: p.status || 'approved' } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -519,6 +519,8 @@ const supabaseApi = {
     const { data: hides } = await client.from('story_hides').select('story_id');
     const hidden = new Set((hides || []).map((h) => h.story_id));
     const { data: views } = await client.from('story_views').select('story_id,viewer_id,viewed_at');
+    const { data: likes } = await client.from('story_likes').select('story_id,user_id');
+    const likeRows = likes || [];
     const viewRows = views || [];
     const seenIds = new Set(viewRows.filter((v) => v.viewer_id === me.id).map((v) => v.story_id));
     const rows = (data || []).filter((s) => !hidden.has(s.id));
@@ -537,6 +539,8 @@ const supabaseApi = {
         url: s.media_url || null,
         caption: s.caption || '',
         seen: seenIds.has(s.id),
+        likes: likeRows.filter((l) => l.story_id === s.id).length,
+        liked: likeRows.some((l) => l.story_id === s.id && l.user_id === me.id),
         viewers: viewRows
           .filter((v) => v.story_id === s.id)
           .map((v) => ({ id: v.viewer_id, name: (byId[v.viewer_id] || {}).name || '', at: v.viewed_at })),
@@ -576,6 +580,36 @@ const supabaseApi = {
     const { data, error } = await client.rpc('admin_reports');
     if (error) throw error;
     return data || [];
+  },
+
+  async adminSetStatus(id, status) {
+    const { data, error } = await client.rpc('admin_set_status', { target: id, new_status: status });
+    if (error) throw error;
+    return data;
+  },
+
+  async adminRestoreAccount(id) {
+    const { data, error } = await client.rpc('admin_restore_account', { target: id });
+    if (error) throw error;
+    return data;
+  },
+
+  async deleteMyAccount() {
+    const { data, error } = await client.rpc('delete_my_account');
+    if (error) throw error;
+    return data;
+  },
+
+  async likeStory(storyId) {
+    const me = await myProfile();
+    const { error } = await client.from('story_likes').insert({ story_id: storyId, user_id: me.id });
+    if (error && error.code !== '23505') throw error;
+  },
+
+  async unlikeStory(storyId) {
+    const me = await myProfile();
+    const { error } = await client.from('story_likes').delete().eq('story_id', storyId).eq('user_id', me.id);
+    if (error) throw error;
   },
 
   async adminRemoveAccount(id) {

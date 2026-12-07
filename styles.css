@@ -433,7 +433,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .story-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
 
 .story-photo { position: relative; }
-.story-cap-over { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px; color: #fff; font-size: 15px; line-height: 1.35; white-space: pre-wrap; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+.story-cap-over { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 14px 16px; color: #fff; font-size: 17px; font-weight: 600; line-height: 1.5; text-align: center; white-space: pre-wrap; text-shadow: 0 1px 2px rgba(0,0,0,.45); background: linear-gradient(transparent, rgba(0,0,0,.55) 40%, rgba(0,0,0,.8)); }
 .story-text-img { display: grid; place-items: center; background: linear-gradient(135deg, var(--primary), #9b8cff); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.15; text-align: center; padding: 0 4px; overflow: hidden; }
 .story-text-photo { background: linear-gradient(135deg, var(--primary), #9b8cff); min-height: 300px; display: grid; place-items: center; padding: 24px; }
 .story-text-big { color: #fff; font-size: 22px; line-height: 1.5; text-align: center; white-space: pre-wrap; word-break: break-word; }
@@ -445,3 +445,18 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .btn-danger { background: var(--error); color: #fff; border: 0; }
 
 .story-step { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+
+.story-menu { position: absolute; top: 52px; left: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 6px; z-index: 5; min-width: 140px; }
+.story-card { position: relative; }
+.menu-item { display: block; width: 100%; text-align: right; background: none; border: 0; padding: 10px 12px; font: inherit; color: var(--text); cursor: pointer; border-radius: 8px; }
+.menu-item:hover { background: rgba(0,0,0,.05); }
+.story-like { font-size: 16px; color: var(--text-2); }
+.story-like.on { color: #e0245e; }
+.admin-removed { margin-top: 10px; }
+.admin-removed summary { cursor: pointer; padding: 10px 2px; font-weight: 600; color: var(--text-2); font-size: 14px; }
+
+.story-bars { display: flex; gap: 4px; margin-bottom: 10px; }
+.story-bar-seg { flex: 1; height: 3px; border-radius: 2px; background: rgba(0,0,0,.15); }
+.story-bar-seg.on { background: var(--primary); }
+
+.story-cap { color: #fff; text-align: center; font-size: 17px; font-weight: 600; line-height: 1.55; padding: 12px 6px 2px; white-space: pre-wrap; word-break: break-word; }
