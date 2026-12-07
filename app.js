@@ -711,18 +711,15 @@ async function viewConnections() {
       ${tabbar('connections', {})}
     </div></div>`,
     mount() {
-      const load = async () => {
-        const slot = app.querySelector('#slot');
-        try {
-          const { incoming, outgoing, connected } = await withTimeout(DB.listConnections());
-          const row = (w, right) => `<div class="list-row">
+      const slot = app.querySelector('#slot');
+      if (!slot) return;
+      const row = (w, right) => `<div class="list-row">
             <div class="avatar sm">${esc(initial(w.user.name))}</div>
             <div class="grow"><div style="font-weight:600">${esc(w.user.name)}</div>
               <div class="muted">${esc(w.user.year || '')} · ${timeAgo(w.createdAt)}</div></div>
             ${right}
           </div>`;
-
-          slot.innerHTML = `
+      const build = ({ incoming, outgoing, connected }) => `
             <div class="section-title" style="margin-top:8px"><h3>واصلة ليك</h3></div>
             ${
               incoming.length
@@ -753,44 +750,61 @@ async function viewConnections() {
                     .join('')}</div>`
                 : `<p class="muted">مفيش اتصالات لسه.</p>`
             }`;
-
-          connCache = slot.innerHTML;
-          slot.querySelectorAll('[data-accept]').forEach((b) =>
-            b.addEventListener('click', async () => {
-              b.disabled = true;
-              try {
-                await DB.respondWave(b.getAttribute('data-accept'), true);
-                load();
-              } catch (ex) {
-                b.disabled = false;
-                showErr(slot, 'مش قادرين نقبل الطلب دلوقتي. جرب تاني.');
-              }
-            })
-          );
-          slot.querySelectorAll('[data-decline]').forEach((b) =>
-            b.addEventListener('click', async () => {
-              b.disabled = true;
-              try {
-                await DB.respondWave(b.getAttribute('data-decline'), false);
-                load();
-              } catch (ex) {
-                b.disabled = false;
-                showErr(slot, 'مش قادرين نرفض الطلب دلوقتي. جرب تاني.');
-              }
-            })
-          );
+      const bind = () => {
+        slot.querySelectorAll('[data-accept]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            try {
+              await DB.respondWave(b.getAttribute('data-accept'), true);
+              load();
+            } catch (ex) {
+              b.disabled = false;
+              showErr(slot, 'مش قادرين نقبل الطلب دلوقتي. جرب تاني.');
+            }
+          })
+        );
+        slot.querySelectorAll('[data-decline]').forEach((b) =>
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            try {
+              await DB.respondWave(b.getAttribute('data-decline'), false);
+              load();
+            } catch (ex) {
+              b.disabled = false;
+              showErr(slot, 'مش قادرين نرفض الطلب دلوقتي. جرب تاني.');
+            }
+          })
+        );
+      };
+      // بنغيّر الشاشة بس لو حاجة اتغيرت فعلاً، عشان ضغطة المستخدم ماتضيعش
+      const paint = (data) => {
+        const html = build(data);
+        if (html === connCache) return;
+        connCache = html;
+        slot.innerHTML = html;
+        bind();
+      };
+      const load = async (quiet = false) => {
+        try {
+          paint(await withTimeout(DB.listConnections()));
         } catch (ex) {
           console.error(ex);
           if (connCache) {
-            toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
+            if (!quiet) toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
             return;
           }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
-          if (r) r.addEventListener('click', load);
+          if (r) r.addEventListener('click', () => load());
         }
       };
       load();
+      // تحديث هادي: اللي بيبعتلك Wave أو بيقبل اللي بعته بيظهر من غير ما تخرج من الشاشة وترجع
+      startPoll(() => {
+        if (document.hidden) return;
+        if (slot.querySelector('button:disabled')) return;
+        load(true);
+      }, 15000);
     },
   };
 }
