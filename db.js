@@ -428,7 +428,10 @@ const supabaseApi = {
 
   async signIn({ email, password }) {
     const { data, error } = await client.auth.signInWithPassword({ email: String(email).trim().toLowerCase(), password });
-    if (error) throw error;
+    if (error) {
+      if (/banned/i.test(String(error.message || '')) || error.code === 'user_banned') throw new Error('ACCOUNT_REMOVED');
+      throw error;
+    }
     clearProfileCache();
     return data.user;
   },
@@ -578,8 +581,8 @@ const supabaseApi = {
     return data || [];
   },
 
-  async adminDeleteAccount(id) {
-    const { data, error } = await client.rpc('admin_delete_account', { target: id });
+  async adminRemoveAccount(id) {
+    const { data, error } = await client.rpc('admin_remove_account', { target: id });
     if (error) throw error;
     return data;
   },
@@ -594,7 +597,7 @@ const supabaseApi = {
     const me = await myProfile();
     const { data: people, error } = await client
       .from('profiles').select('id,name,year,reason,interests,faculty,avatar_url')
-      .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id);
+      .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id).is('deleted_at', null);
     if (error) throw error;
     const blocked = await this.blocks();
     const { data: waves } = await client.from('waves').select('id,from_id,to_id,status').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);

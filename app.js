@@ -117,6 +117,7 @@ function timeAgo(iso) {
 function authErr(ex, fallback) {
   const m = String((ex && ex.message) || '');
   if (/EMAIL_TAKEN/i.test(m)) return 'الإيميل ده معمول له حساب قبل كده. سجل دخول بدل ما تعمل حساب جديد.';
+  if (/ACCOUNT_REMOVED|banned/i.test(m)) return 'الحساب ده اتشال من التطبيق ومش هينفع تدخل بيه. لو في مشكلة كلم الدعم.';
   if (/invalid login credentials/i.test(m)) return 'الإيميل أو كلمة السر مش مظبوطين. لو مش فاكر كلمة السر اضغط «نسيت كلمة السر؟» تحت.';
   if (/email not confirmed/i.test(m)) return 'لازم تأكد إيميلك الأول من اللينك اللي بعتناه.';
   if (/already registered|already exists|user already/i.test(m)) return 'الإيميل ده معمول له حساب قبل كده. سجل دخول.';
@@ -681,7 +682,7 @@ async function loadAdminPanels(app) {
         ${
           u.is_admin
             ? ''
-            : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">امسح</button>`
+            : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">شيل</button>`
         }
       </div>`
         )
@@ -692,12 +693,12 @@ async function loadAdminPanels(app) {
           const name = b.getAttribute('data-name');
           const email = b.getAttribute('data-email');
           confirmDialog({
-            title: 'مسح حساب',
-            body: `متأكد إنك عايز تمسح حساب «${name}» (${email})؟\nهيتمسح: البروفايل، الاستوريز، الرسايل، الحظر، البلاغات، والإشعارات. مش هينفع نرجّعه.`,
-            okLabel: 'امسح الحساب',
-            errText: 'الحساب متمسحش. جرب تاني.',
+            title: 'شيل حساب',
+            body: `متأكد إنك عايز تشيل «${name}» (${email}) من التطبيق؟\nمش هيعرف يدخل تاني، ومش هيظهر لحد في اكتشف ولا في لستات حد، وكل شاتاته مع الناس التانية هتتشال.\nشاتك انت معاه هيفضل زي ما هو بكل رسايليه.`,
+            okLabel: 'شيل الحساب',
+            errText: 'الحساب مش اتشال. جرب تاني.',
             onOk: async () => {
-              await DB.adminDeleteAccount(id);
+              await DB.adminRemoveAccount(id);
               toast('الحساب اتمسح');
               render();
             },
