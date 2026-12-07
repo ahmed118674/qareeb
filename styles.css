@@ -466,3 +466,12 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .presence { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); }
 .presence .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
 .presence.on { color: #16a34a; font-weight: 600; }
+
+.crop-view { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: grid; place-items: center; z-index: 60; padding: 16px; }
+.crop-card { width: 100%; max-width: 380px; background: var(--surface); border-radius: 18px; padding: 14px; }
+.crop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.crop-stage { position: relative; width: 100%; aspect-ratio: 1 / 1; background: #000; border-radius: 12px; overflow: hidden; touch-action: none; cursor: grab; }
+.crop-stage.crop-round { border-radius: 50%; }
+.crop-stage img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.crop-range { width: 100%; margin: 12px 0 4px; }
+.crop-actions { display: flex; gap: 8px; justify-content: flex-end; }

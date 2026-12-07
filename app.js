@@ -73,6 +73,139 @@ const avatarHtml = (name, url, cls = '') =>
     : `<div class="avatar ${cls}">${esc(initial(name))}</div>`;
 
 // بنصغّر الصورة في المتصفح قبل الرفع، عشان صورة موبايل ١٢ ميجا متبقاش صفحة بطيئة
+function openCropper(blob, opts) {
+  const o = opts || {};
+  const ratio = o.ratio || 1;
+  const round = !!o.round;
+  const outW = o.outW || 512;
+  const outH = Math.round(outW * ratio);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const wrap = document.createElement('div');
+    wrap.className = 'crop-view';
+    wrap.innerHTML = `<div class="crop-card">
+      <div class="crop-head">
+        <div class="grow"><div class="name">ظبط الصورة</div><div class="sub">اسحبها بإيدك، وكبّرها بالصوابع أو بالشريط</div></div>
+      </div>
+      <div class="crop-stage${round ? ' crop-round' : ''}" id="crop-stage"><img id="crop-img" alt="" src="${url}" /></div>
+      <input type="range" id="crop-zoom" class="crop-range" min="1" max="4" step="0.01" value="1" aria-label="تكبير" />
+      <div class="crop-actions">
+        <button type="button" class="btn btn-ghost btn-sm" id="crop-cancel">إلغاء</button>
+        <button type="button" class="btn btn-primary btn-sm" id="crop-ok">تمام</button>
+      </div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const stage = wrap.querySelector('#crop-stage');
+    stage.style.aspectRatio = '1 / ' + ratio;
+    const img = wrap.querySelector('#crop-img');
+    const range = wrap.querySelector('#crop-zoom');
+    const okBtn = wrap.querySelector('#crop-ok');
+    let nw = 0, nh = 0, zoom = 1, x = 0, y = 0;
+    const done = (v) => {
+      URL.revokeObjectURL(url);
+      wrap.remove();
+      resolve(v);
+    };
+    const stageSize = () => ({ w: stage.clientWidth, h: stage.clientHeight });
+    const clamp = () => {
+      const { w, h } = stageSize();
+      const k = Math.max(w / (nw || 1), h / (nh || 1)) * zoom;
+      const mx = Math.max(0, (nw * k - w) / 2);
+      const my = Math.max(0, (nh * k - h) / 2);
+      x = Math.min(mx, Math.max(-mx, x));
+      y = Math.min(my, Math.max(-my, y));
+    };
+    const draw = () => {
+      if (!nw || !nh) return;
+      const { w, h } = stageSize();
+      const k = Math.max(w / nw, h / nh) * zoom;
+      img.style.width = nw * k + 'px';
+      img.style.height = nh * k + 'px';
+      img.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+    };
+    img.addEventListener('load', () => {
+      nw = img.naturalWidth || 1;
+      nh = img.naturalHeight || 1;
+      draw();
+    });
+    if (img.complete && img.naturalWidth) {
+      nw = img.naturalWidth;
+      nh = img.naturalHeight;
+      draw();
+    }
+    const pointers = new Map();
+    let startDist = 0, startZoom = 1, lastMid = null;
+    stage.addEventListener('pointerdown', (e) => {
+      stage.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        startDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        startZoom = zoom;
+        lastMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      }
+    });
+    stage.addEventListener('pointermove', (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (pointers.size === 1) {
+        x += dx;
+        y += dy;
+      } else if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        zoom = Math.min(4, Math.max(1, startZoom * (dist / startDist)));
+        range.value = String(zoom);
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (lastMid) {
+          x += mid.x - lastMid.x;
+          y += mid.y - lastMid.y;
+        }
+        lastMid = mid;
+      }
+      clamp();
+      draw();
+    });
+    const release = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) lastMid = null;
+    };
+    stage.addEventListener('pointerup', release);
+    stage.addEventListener('pointercancel', release);
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoom = Math.min(4, Math.max(1, zoom - e.deltaY / 500));
+      range.value = String(zoom);
+      clamp();
+      draw();
+    }, { passive: false });
+    range.addEventListener('input', () => {
+      zoom = Number(range.value) || 1;
+      clamp();
+      draw();
+    });
+    wrap.querySelector('#crop-cancel').addEventListener('click', () => done(null));
+    okBtn.addEventListener('click', () => {
+      if (!nw || !nh) return done(null);
+      const r = img.getBoundingClientRect();
+      const st = stage.getBoundingClientRect();
+      if (!r.width || !st.width) return done(null);
+      const kx = nw / r.width;
+      const ky = nh / r.height;
+      const c = document.createElement('canvas');
+      c.width = outW;
+      c.height = outH;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, (st.left - r.left) * kx, (st.top - r.top) * ky, st.width * kx, st.height * ky, 0, 0, outW, outH);
+      c.toBlob((b) => done(b), 'image/jpeg', 0.9);
+    });
+  });
+}
+
 async function shrinkImage(file, max = 800, quality = 0.82) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -907,7 +1040,9 @@ function openStoryPicker() {
       if (!f) return;
       try {
         const blob = await shrinkImage(f, 1080, 0.85);
-        openStoryComposer(blob);
+        const cropped = await openCropper(blob, { ratio: 1.25, outW: 1080 });
+        if (!cropped) return;
+        openStoryComposer(cropped);
       } catch (ex) {
         console.error(ex);
         toast('مش قادرين نقرا الصورة دي. جرب صورة تانية.');
@@ -2254,7 +2389,9 @@ async function viewProfile(user) {
           toast('بنجهّز الصورة…');
           try {
             const blob = await shrinkImage(f);
-            await DB.uploadAvatar(blob);
+            const cropped = await openCropper(blob, { ratio: 1, round: true, outW: 512 });
+            if (!cropped) return;
+            await DB.uploadAvatar(cropped);
             toast('الصورة اتغيرت');
             render();
           } catch (e) {
