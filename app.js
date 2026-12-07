@@ -606,12 +606,18 @@ function personCard(p, user) {
 let storyList = [];
 let storyFileInput = null;
 
+function storyThumb(s) {
+  if (s.url) return `<span class="story-img" style="background-image:url('${esc(s.url)}')"></span>`;
+  const t = String(s.caption || '').trim();
+  return `<span class="story-img story-text-img">${esc(t.slice(0, 24) || 'كلام')}</span>`;
+}
+
 function storyBarHtml(list) {
   storyList = list || [];
   const mine = storyList.find((s) => s.mine);
   const others = storyList.filter((s) => !s.mine);
   const cell = (s) => `<button type="button" class="story-item" data-story="${esc(s.id)}">
-      <span class="story-ring"><span class="story-img" style="background-image:url('${esc(s.url)}')"></span></span>
+      <span class="story-ring">${storyThumb(s)}</span>
       <span class="story-name">${esc(s.mine ? 'استوريك' : String(s.user.name || '').split(' ')[0])}</span>
     </button>`;
   const add = `<button type="button" class="story-item" id="story-add">
@@ -631,6 +637,50 @@ function storyOverlay(inner) {
     if (e.target === el || (e.target.closest && e.target.closest('[data-close]'))) close();
   });
   return { el, close };
+}
+
+function openStoryStart() {
+  const { el, close } = storyOverlay(`
+    <div class="story-head">
+      <div class="grow"><div class="name">استوري جديد</div><div class="sub">بتختفي لوحدها بعد ٢٤ ساعة</div></div>
+      <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
+    </div>
+    <div class="story-actions" style="justify-content:stretch;margin-top:16px">
+      <button type="button" class="btn btn-primary btn-sm grow" id="story-pick-img">صورة</button>
+      <button type="button" class="btn btn-ghost btn-sm grow" id="story-pick-text">كلام</button>
+    </div>`);
+  el.querySelector('#story-pick-img').addEventListener('click', () => { close(); openStoryPicker(); });
+  el.querySelector('#story-pick-text').addEventListener('click', () => { close(); openStoryTextComposer(); });
+}
+
+function openStoryTextComposer() {
+  const { el, close } = storyOverlay(`
+    <div class="story-head">
+      <div class="grow"><div class="name">استوري بكلام</div><div class="sub">بتختفي لوحدها بعد ٢٤ ساعة</div></div>
+      <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
+    </div>
+    <div class="field" style="margin-top:12px"><textarea id="story-text" class="story-text-input" rows="5" maxlength="200" placeholder="اكتب حاجة…"></textarea></div>
+    <div class="story-actions"><button type="button" class="btn btn-primary btn-sm" id="story-pub">انشر الاستوري</button></div>`);
+  const ta = el.querySelector('#story-text');
+  try { ta.focus(); } catch (e) {}
+  const pub = el.querySelector('#story-pub');
+  pub.addEventListener('click', async () => {
+    const text = String(ta.value || '').trim();
+    if (!text) { toast('اكتب حاجة الأول'); return; }
+    pub.disabled = true;
+    pub.textContent = 'بيتنشر…';
+    try {
+      await DB.uploadStory(null, text);
+      close();
+      toast('الاستوري اتنشرت');
+      render();
+    } catch (ex) {
+      console.error(ex);
+      pub.disabled = false;
+      pub.textContent = 'انشر الاستوري';
+      toast('الاستوري مرفعتش. اتأكد من النت وجرب تاني.');
+    }
+  });
 }
 
 function openStoryPicker() {
@@ -664,7 +714,7 @@ function openStoryComposer(blob) {
       <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
     </div>
     <div class="story-photo"><img src="${url}" alt="" /></div>
-    <div class="field" style="margin-top:12px"><input id="story-cap" type="text" maxlength="120" placeholder="جملة قصيرة (اختياري)" /></div>
+    <div class="field" style="margin-top:12px"><input id="story-cap" type="text" maxlength="120" placeholder="اكتب على الصورة (اختياري)" /></div>
     <div class="story-actions"><button type="button" class="btn btn-primary btn-sm" id="story-pub">انشر الاستوري</button></div>`);
   const pub = el.querySelector('#story-pub');
   pub.addEventListener('click', async () => {
@@ -692,8 +742,11 @@ function openStoryViewer(story) {
       <div class="grow"><div class="name">${esc(story.mine ? 'استوريك' : story.user.name)}</div><div class="sub">${esc(timeAgo(story.createdAt))}</div></div>
       <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
     </div>
-    <div class="story-photo"><img src="${esc(story.url)}" alt="" /></div>
-    ${story.caption ? `<div class="story-cap">${esc(story.caption)}</div>` : ''}
+    ${
+      story.url
+        ? `<div class="story-photo"><img src="${esc(story.url)}" alt="" />${story.caption ? `<div class="story-cap-over">${esc(story.caption)}</div>` : ''}</div>`
+        : `<div class="story-photo story-text-photo"><div class="story-text-big">${esc(story.caption || '')}</div></div>`
+    }
     <div class="story-actions">
       ${
         story.mine
@@ -754,7 +807,7 @@ if (typeof document !== 'undefined' && !window.__qareebStoryWire) {
     if (!t || !t.closest) return;
     if (t.closest('#story-add')) {
       e.preventDefault();
-      openStoryPicker();
+      openStoryStart();
       return;
     }
     const cell = t.closest('[data-story]');

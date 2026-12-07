@@ -483,16 +483,21 @@ const supabaseApi = {
     cachedProfileId = p.id;
   },
 
-  // الاستوري: صورة بتختفي لوحدها بعد ٢٤ ساعة
+  // الاستوري: صورة أو كلام، وبتختفي لوحدها بعد ٢٤ ساعة
   async uploadStory(blob, caption) {
     const me = await myProfile();
-    const path = me.id + '/' + Date.now() + '.jpg';
-    const { error } = await client.storage.from('stories').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
-    if (error) throw error;
-    const { data } = client.storage.from('stories').getPublicUrl(path);
+    let mediaUrl = null;
+    if (blob) {
+      const path = me.id + '/' + Date.now() + '.jpg';
+      const { error } = await client.storage.from('stories').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
+      if (error) throw error;
+      mediaUrl = client.storage.from('stories').getPublicUrl(path).data.publicUrl;
+    }
+    const text = String(caption || '').trim().slice(0, 200);
+    if (!mediaUrl && !text) throw new Error('EMPTY_STORY');
     const { data: row, error: e2 } = await client
       .from('stories')
-      .insert({ user_id: me.id, media_url: data.publicUrl, caption: String(caption || '').trim().slice(0, 120) || null })
+      .insert({ user_id: me.id, media_url: mediaUrl, caption: text || null })
       .select('id')
       .single();
     if (e2) throw e2;
@@ -526,7 +531,7 @@ const supabaseApi = {
       out.push({
         id: s.id,
         mine: s.user_id === me.id,
-        url: s.media_url,
+        url: s.media_url || null,
         caption: s.caption || '',
         createdAt: s.created_at,
         user: { id: p.id, name: p.name, avatar: p.avatar_url || '' },

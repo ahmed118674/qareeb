@@ -431,3 +431,10 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .story-photo img { width: 100%; max-height: 58vh; object-fit: contain; display: block; }
 .story-cap { margin-top: 10px; font-size: 14.5px; }
 .story-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+
+.story-photo { position: relative; }
+.story-cap-over { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 12px; color: #fff; font-size: 15px; line-height: 1.35; white-space: pre-wrap; background: linear-gradient(transparent, rgba(0,0,0,.7)); }
+.story-text-img { display: grid; place-items: center; background: linear-gradient(135deg, var(--primary), #9b8cff); color: #fff; font-size: 12px; font-weight: 700; line-height: 1.15; text-align: center; padding: 0 4px; overflow: hidden; }
+.story-text-photo { background: linear-gradient(135deg, var(--primary), #9b8cff); min-height: 300px; display: grid; place-items: center; padding: 24px; }
+.story-text-big { color: #fff; font-size: 22px; line-height: 1.5; text-align: center; white-space: pre-wrap; word-break: break-word; }
+.story-text-input { width: 100%; border-radius: 12px; border: 1px solid var(--border); padding: 12px; font: inherit; resize: vertical; background: var(--surface); color: var(--text); }
