@@ -207,16 +207,11 @@ function emptyState({ icon = 'users', title, text, cta, href }) {
 }
 
 const chatSkeleton = () =>
-  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div><div class="name">…</div></div></div><div class="msgs">${skeletons(2)}</div></div>`;
+  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div class="grow"><div class="name"></div><div class="sub"></div></div></div><div class="msgs"></div><form class="composer"><input placeholder="اكتب رسالة…" autocomplete="off" /><button type="submit" aria-label="ابعت">${svg('send')}</button></form></div>`;
 
-const skeletons = (n = 3) =>
-  `<div class="stack">${Array.from({ length: n })
-    .map(() => `<div class="skeleton sk-card"></div>`)
-    .join('')}</div>`;
-const skeletonRows = (n = 2) =>
-  `<div class="stack">${Array.from({ length: n })
-    .map(() => `<div class="skeleton sk-row"></div>`)
-    .join('')}</div>`;
+// مفيش كروت تحميل نابضة خلاص: الشاشة بتتعرض فاضية والمحتوى بيملا مكانه
+const skeletons = () => '';
+const skeletonRows = () => '';
 
 function errorState(msg, id = 'retry') {
   return `<div class="alert alert-error" style="flex-direction:column">
