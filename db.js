@@ -265,11 +265,23 @@ if (!DEMO) {
   client = createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey);
 }
 
-async function myProfile() {
-  const { data: auth } = await client.auth.getUser();
-  if (!auth || !auth.user) return null;
-  const { data, error } = await client.from('profiles').select('*').eq('id', auth.user.id).single();
+let cachedProfile = null;
+let cachedProfileId = null;
+
+function clearProfileCache() {
+  cachedProfile = null;
+  cachedProfileId = null;
+}
+
+async function myProfile(force = false) {
+  const { data: s } = await client.auth.getSession();
+  const u = s && s.session ? s.session.user : null;
+  if (!u) return null;
+  if (!force && cachedProfile && cachedProfileId === u.id) return cachedProfile;
+  const { data, error } = await client.from('profiles').select('*').eq('id', u.id).single();
   if (error) throw error;
+  cachedProfile = data;
+  cachedProfileId = u.id;
   return data;
 }
 
@@ -304,11 +316,13 @@ const supabaseApi = {
   async signIn({ email, password }) {
     const { data, error } = await client.auth.signInWithPassword({ email: String(email).trim().toLowerCase(), password });
     if (error) throw error;
+    clearProfileCache();
     return data.user;
   },
 
   async signOut() {
     await client.auth.signOut();
+    clearProfileCache();
   },
 
   // بيراقب تغيّر حالة الدخول (دخول، خروج، لينك استرجاع) عشان الشاشات تتحدث لوحدها.
@@ -350,6 +364,7 @@ const supabaseApi = {
     if (typeof visible === 'boolean') patch.visible = visible;
     const { error } = await client.from('profiles').update(patch).eq('id', p.id);
     if (error) throw error;
+    clearProfileCache();
   },
 
   async listDiscover() {

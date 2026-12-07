@@ -15,6 +15,10 @@ const go = (hash) => {
   else location.hash = hash;
 };
 
+// أي طلب بيتعلق أكتر من كده بنعتبره فشل، عشان الشاشة متفضلش فاضية للأبد
+const withTimeout = (p, ms = 12000) =>
+  Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
 function timeAgo(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'دلوقتي';
@@ -472,7 +476,7 @@ async function viewDiscover(user) {
         const slot = app.querySelector('#slot');
         slot.innerHTML = skeletons(3);
         try {
-          const people = await DB.listDiscover();
+          const people = await withTimeout(DB.listDiscover());
           app.querySelector('#count').textContent = people.length ? studentsLabel(people.length) : '';
           slot.innerHTML = people.length
             ? `<div class="stack">${people.map((p) => personCard(p, user)).join('')}</div>`
@@ -523,7 +527,7 @@ async function viewConnections() {
       const load = async () => {
         const slot = app.querySelector('#slot');
         try {
-          const { incoming, outgoing, connected } = await DB.listConnections();
+          const { incoming, outgoing, connected } = await withTimeout(DB.listConnections());
           const row = (w, right) => `<div class="list-row">
             <div class="avatar sm">${esc(initial(w.user.name))}</div>
             <div class="grow"><div style="font-weight:600">${esc(w.user.name)}</div>
@@ -613,7 +617,7 @@ async function viewMessages() {
       const load = async () => {
         const slot = app.querySelector('#slot');
         try {
-          const chats = await DB.listChats();
+          const chats = await withTimeout(DB.listChats());
           slot.innerHTML = chats.length
             ? `<div class="list">${chats
                 .map(
@@ -649,7 +653,7 @@ async function viewMessages() {
 /* ---------- شات ---------- */
 
 async function viewChat(user, match) {
-  const chat = await DB.getChat(match[1]);
+  const chat = await withTimeout(DB.getChat(match[1]));
   if (!chat) {
     return {
       html: `<div class="screen"><div class="wrap">${emptyState({
@@ -980,5 +984,38 @@ if (DB.onAuthChange) {
 }
 
 window.addEventListener('online', () => render());
+
+/* ===== تحديث تلقائي: لو فيه نسخة جديدة على السيرفر، الصفحة بتحدث نفسها ===== */
+const BUILD_FILES = ['./app.js', './db.js', './styles.css'];
+async function buildSignature() {
+  const parts = [];
+  for (const f of BUILD_FILES) {
+    try {
+      const r = await fetch(f, { method: 'HEAD', cache: 'no-store' });
+      parts.push((r.headers.get('content-length') || '') + ':' + (r.headers.get('etag') || '') + ':' + (r.headers.get('last-modified') || ''));
+    } catch (e) {
+      parts.push('err');
+    }
+  }
+  return parts.join('|');
+}
+let buildSig = null;
+let reloadedOnce = false;
+async function checkBuild() {
+  if (document.hidden || reloadedOnce) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.value.trim()) return;
+  const sig = await buildSignature();
+  if (!buildSig) { buildSig = sig; return; }
+  if (sig !== buildSig) {
+    reloadedOnce = true;
+    location.reload();
+  }
+}
+setTimeout(checkBuild, 4000);
+setInterval(checkBuild, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
+window.addEventListener('focus', checkBuild);
+
 window.addEventListener('offline', () => render());
 render();
