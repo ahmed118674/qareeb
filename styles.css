@@ -132,6 +132,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
   border: 1px solid var(--border);
 }
 .avatar.sm { width: 40px; height: 40px; font-size: 15px; }
+.avatar-link { display: inline-flex; flex: none; text-decoration: none; }
 .avatar.lg { width: 88px; height: 88px; font-size: 32px; }
 
 /* ---------- الشرائح ---------- */

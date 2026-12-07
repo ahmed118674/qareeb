@@ -569,7 +569,7 @@ async function viewDiscover(user) {
           <p class="eyebrow">${greeting()}</p>
           <h1 style="display:flex;align-items:center;gap:8px">${esc(user.name.split(' ')[0])}<svg class="ic ic-lg" viewBox="0 0 24 24" style="stroke:var(--primary);transform:rotate(-12deg)">${P.hand}</svg></h1>
         </div>
-        <a class="avatar sm" href="#/profile">${esc(initial(user.name))}</a>
+        <a class="avatar-link" href="#/profile" aria-label="حسابي">${avatarHtml(user.name, user.avatar, 'sm')}</a>
       </div>
       ${offlineBar()}
       <div class="card" style="background:var(--primary-light);border-color:transparent;margin-bottom:16px">
