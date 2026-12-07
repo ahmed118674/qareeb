@@ -516,10 +516,15 @@ const supabaseApi = {
       .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false });
     if (error) throw error;
-    const { data: hides } = await client.from('story_hides').select('story_id');
+    const [hidesRes, viewsRes, likesRes] = await Promise.all([
+      client.from('story_hides').select('story_id'),
+      client.from('story_views').select('story_id,viewer_id,viewed_at'),
+      client.from('story_likes').select('story_id,user_id'),
+    ]);
+    const hides = hidesRes.data;
     const hidden = new Set((hides || []).map((h) => h.story_id));
-    const { data: views } = await client.from('story_views').select('story_id,viewer_id,viewed_at');
-    const { data: likes } = await client.from('story_likes').select('story_id,user_id');
+    const views = viewsRes.data;
+    const likes = likesRes.data;
     const likeRows = likes || [];
     const viewRows = views || [];
     const seenIds = new Set(viewRows.filter((v) => v.viewer_id === me.id).map((v) => v.story_id));

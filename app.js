@@ -1145,7 +1145,7 @@ if (typeof document !== 'undefined' && !window.__qareebStoryWire) {
 
 async function viewDiscover(user) {
   let stories = [];
-  try { stories = await withTimeout(DB.listStories(), 6000); } catch (e) { stories = []; }
+  try { stories = await withTimeout(DB.listStories(), 15000); } catch (e) { console.error('stories', e); stories = []; }
   return {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">
