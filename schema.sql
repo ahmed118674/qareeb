@@ -69,6 +69,12 @@ create policy "profiles readable" on public.profiles
       visible
       and faculty = (select s.faculty from public.my_scope() s)
       and reason is not distinct from (select s.reason from public.my_scope() s)
+      -- المحظور مايشوفش اللي حظره (ولا العكس)، حتى لو نفس الكلية ونفس السبب
+      and not exists (
+        select 1 from public.blocks b
+        where (b.blocker_id = auth.uid() and b.blocked_id = profiles.id)
+           or (b.blocker_id = profiles.id and b.blocked_id = auth.uid())
+      )
     )
   );
 
@@ -302,3 +308,47 @@ create policy "profiles read connected" on public.profiles for select to authent
       and ((w.from_id = auth.uid() and w.to_id = profiles.id) or (w.to_id = auth.uid() and w.from_id = profiles.id))
   )
 );
+
+-- ============================================================
+--  الحظر والإبلاغ
+-- ============================================================
+
+create table if not exists public.blocks (
+  blocker_id uuid not null references public.profiles(id) on delete cascade,
+  blocked_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id)
+);
+alter table public.blocks enable row level security;
+
+drop policy if exists "blocks add" on public.blocks;
+create policy "blocks add" on public.blocks for insert to authenticated
+  with check (auth.uid() = blocker_id and blocker_id <> blocked_id);
+
+drop policy if exists "blocks read" on public.blocks;
+create policy "blocks read" on public.blocks for select to authenticated
+  using (auth.uid() = blocker_id or auth.uid() = blocked_id);
+
+drop policy if exists "blocks remove" on public.blocks;
+create policy "blocks remove" on public.blocks for delete to authenticated
+  using (auth.uid() = blocker_id);
+
+-- اللي حظر حد لازم يقدر يقرا اسمه عشان يشيله من قايمة المحظورين
+drop policy if exists "profiles read blocked" on public.profiles;
+create policy "profiles read blocked" on public.profiles for select to authenticated using (
+  exists (select 1 from public.blocks b where b.blocker_id = auth.uid() and b.blocked_id = profiles.id)
+);
+
+create table if not exists public.reports (
+  id uuid not null default gen_random_uuid() primary key,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reported_id uuid not null references public.profiles(id) on delete cascade,
+  reason text not null,
+  note text,
+  created_at timestamptz not null default now()
+);
+alter table public.reports enable row level security;
+
+drop policy if exists "reports add" on public.reports;
+create policy "reports add" on public.reports for insert to authenticated
+  with check (auth.uid() = reporter_id and reporter_id <> reported_id);
