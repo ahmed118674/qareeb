@@ -602,7 +602,172 @@ function personCard(p, user) {
   </div>`;
 }
 
+/* ---------- الاستوري ---------- */
+let storyList = [];
+let storyFileInput = null;
+
+function storyBarHtml(list) {
+  storyList = list || [];
+  const mine = storyList.find((s) => s.mine);
+  const others = storyList.filter((s) => !s.mine);
+  const cell = (s) => `<button type="button" class="story-item" data-story="${esc(s.id)}">
+      <span class="story-ring"><span class="story-img" style="background-image:url('${esc(s.url)}')"></span></span>
+      <span class="story-name">${esc(s.mine ? 'استوريك' : String(s.user.name || '').split(' ')[0])}</span>
+    </button>`;
+  const add = `<button type="button" class="story-item" id="story-add">
+      <span class="story-ring story-add-ring"><span class="story-plus">+</span></span>
+      <span class="story-name">استوري</span>
+    </button>`;
+  return `<div class="story-bar" id="story-bar">${add}${mine ? cell(mine) : ''}${others.map(cell).join('')}</div>`;
+}
+
+function storyOverlay(inner) {
+  const el = document.createElement('div');
+  el.className = 'story-view';
+  el.innerHTML = `<div class="story-card">${inner}</div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.addEventListener('click', (e) => {
+    if (e.target === el || (e.target.closest && e.target.closest('[data-close]'))) close();
+  });
+  return { el, close };
+}
+
+function openStoryPicker() {
+  if (!storyFileInput) {
+    storyFileInput = document.createElement('input');
+    storyFileInput.type = 'file';
+    storyFileInput.accept = 'image/*';
+    storyFileInput.style.display = 'none';
+    document.body.appendChild(storyFileInput);
+    storyFileInput.addEventListener('change', async () => {
+      const f = storyFileInput.files && storyFileInput.files[0];
+      storyFileInput.value = '';
+      if (!f) return;
+      try {
+        const blob = await shrinkImage(f, 1080, 0.85);
+        openStoryComposer(blob);
+      } catch (ex) {
+        console.error(ex);
+        toast('مش قادرين نقرا الصورة دي. جرب صورة تانية.');
+      }
+    });
+  }
+  storyFileInput.click();
+}
+
+function openStoryComposer(blob) {
+  const url = URL.createObjectURL(blob);
+  const { el, close } = storyOverlay(`
+    <div class="story-head">
+      <div class="grow"><div class="name">استوري جديد</div><div class="sub">بتختفي لوحدها بعد ٢٤ ساعة</div></div>
+      <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
+    </div>
+    <div class="story-photo"><img src="${url}" alt="" /></div>
+    <div class="field" style="margin-top:12px"><input id="story-cap" type="text" maxlength="120" placeholder="جملة قصيرة (اختياري)" /></div>
+    <div class="story-actions"><button type="button" class="btn btn-primary btn-sm" id="story-pub">انشر الاستوري</button></div>`);
+  const pub = el.querySelector('#story-pub');
+  pub.addEventListener('click', async () => {
+    pub.disabled = true;
+    pub.textContent = 'بيتنشر…';
+    try {
+      await DB.uploadStory(blob, el.querySelector('#story-cap').value);
+      close();
+      URL.revokeObjectURL(url);
+      toast('الاستوري اتنشرت');
+      render();
+    } catch (ex) {
+      console.error(ex);
+      pub.disabled = false;
+      pub.textContent = 'انشر الاستوري';
+      toast('الاستوري مرفعتش. اتأكد من النت وجرب تاني.');
+    }
+  });
+}
+
+function openStoryViewer(story) {
+  const { el, close } = storyOverlay(`
+    <div class="story-head">
+      ${avatarHtml(story.user.name, story.user.avatar, 'sm')}
+      <div class="grow"><div class="name">${esc(story.mine ? 'استوريك' : story.user.name)}</div><div class="sub">${esc(timeAgo(story.createdAt))}</div></div>
+      <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
+    </div>
+    <div class="story-photo"><img src="${esc(story.url)}" alt="" /></div>
+    ${story.caption ? `<div class="story-cap">${esc(story.caption)}</div>` : ''}
+    <div class="story-actions">
+      ${
+        story.mine
+          ? `<button type="button" class="btn btn-ghost btn-sm" id="story-del">امسح الاستوري</button>`
+          : `<button type="button" class="btn btn-ghost btn-sm" id="story-hide">خبّيها</button><button type="button" class="btn btn-ghost btn-sm" id="story-report">بلّغ</button>`
+      }
+    </div>`);
+  const del = el.querySelector('#story-del');
+  if (del)
+    del.addEventListener('click', async () => {
+      del.disabled = true;
+      try {
+        await DB.deleteStory(story);
+        close();
+        toast('الاستوري اتمسحت');
+        render();
+      } catch (ex) {
+        console.error(ex);
+        del.disabled = false;
+        toast('مش قادرين نمسحها دلوقتي. جرب تاني.');
+      }
+    });
+  const hide = el.querySelector('#story-hide');
+  if (hide)
+    hide.addEventListener('click', async () => {
+      hide.disabled = true;
+      try {
+        await DB.hideStory(story.id);
+        close();
+        render();
+      } catch (ex) {
+        console.error(ex);
+        hide.disabled = false;
+        toast('مش قادرين نخبيها دلوقتي. جرب تاني.');
+      }
+    });
+  const rep = el.querySelector('#story-report');
+  if (rep)
+    rep.addEventListener('click', async () => {
+      rep.disabled = true;
+      try {
+        await DB.report(story.user.id, 'story', 'بلاغ على استوري');
+        close();
+        toast('وصلنا البلاغ، شكراً.');
+        render();
+      } catch (ex) {
+        console.error(ex);
+        rep.disabled = false;
+        toast('البلاغ مابعتش. جرب تاني.');
+      }
+    });
+}
+
+if (typeof document !== 'undefined' && !window.__qareebStoryWire) {
+  window.__qareebStoryWire = true;
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#story-add')) {
+      e.preventDefault();
+      openStoryPicker();
+      return;
+    }
+    const cell = t.closest('[data-story]');
+    if (cell) {
+      const s = storyList.find((x) => x.id === cell.getAttribute('data-story'));
+      if (s) openStoryViewer(s);
+    }
+  });
+}
+
 async function viewDiscover(user) {
+  let stories = [];
+  try { stories = await withTimeout(DB.listStories(), 6000); } catch (e) { stories = []; }
   return {
     html: `<div class="screen"><div class="wrap">
       <div class="appbar">
@@ -614,6 +779,7 @@ async function viewDiscover(user) {
         <a class="avatar-link" href="#/profile" aria-label="حسابي">${avatarHtml(user.name, user.avatar, 'sm')}</a>
       </div>
       ${offlineBar()}
+      ${storyBarHtml(stories)}
       <div class="card" style="background:var(--primary-light);border-color:transparent;margin-bottom:16px">
         <p class="muted" style="color:var(--primary-dark);font-weight:600">انت هنا عشان ${esc(reasonOf(user.reason).label)}</p>
         <p class="muted" style="margin-top:4px">بنوريك الطلبة في كليتك اللي ليهم نفس السبب.</p>
