@@ -617,7 +617,7 @@ function storyBarHtml(list) {
   const mine = storyList.find((s) => s.mine);
   const others = storyList.filter((s) => !s.mine);
   const cell = (s) => `<button type="button" class="story-item" data-story="${esc(s.id)}">
-      <span class="story-ring">${storyThumb(s)}</span>
+      <span class="story-ring${s.seen && !s.mine ? ' story-ring-seen' : ''}">${storyThumb(s)}</span>
       <span class="story-name">${esc(s.mine ? 'استوريك' : String(s.user.name || '').split(' ')[0])}</span>
     </button>`;
   const add = `<button type="button" class="story-item" id="story-add">
@@ -637,6 +637,96 @@ function storyOverlay(inner) {
     if (e.target === el || (e.target.closest && e.target.closest('[data-close]'))) close();
   });
   return { el, close };
+}
+
+function confirmDialog(opts) {
+  const { el, close } = storyOverlay(`
+    <div class="story-head">
+      <div class="grow"><div class="name">${esc(opts.title || 'متأكد؟')}</div></div>
+      <button type="button" class="btn-icon" data-close aria-label="قفل">✕</button>
+    </div>
+    <p class="confirm-body">${esc(opts.body || '')}</p>
+    <div class="story-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-close>إلغاء</button>
+      <button type="button" class="btn btn-sm btn-danger" id="cd-ok">${esc(opts.okLabel || 'امسح')}</button>
+    </div>`);
+  const ok = el.querySelector('#cd-ok');
+  ok.addEventListener('click', async () => {
+    ok.disabled = true;
+    ok.textContent = 'بيتنفذ…';
+    try {
+      await opts.onOk();
+      close();
+    } catch (e) {
+      console.error(e);
+      ok.disabled = false;
+      ok.textContent = opts.okLabel || 'امسح';
+      toast(opts.errText || 'مش قادرين نكمل. جرب تاني.');
+    }
+  });
+}
+
+async function loadAdminPanels(app) {
+  const usersSlot = app.querySelector('#admin-users-slot');
+  const reportsSlot = app.querySelector('#admin-reports-slot');
+  if (usersSlot) {
+    try {
+      const users = await DB.adminListUsers();
+      usersSlot.innerHTML = users
+        .map(
+          (u) => `<div class="list-row">
+        <div class="avatar sm">${esc(initial(u.name))}</div>
+        <div class="grow"><div style="font-weight:600">${esc(u.name || '')}${u.is_admin ? ' <span class="chip soft">أدمن</span>' : ''}</div>
+        <div class="muted" dir="ltr" style="text-align:right">${esc(u.email || '')}</div></div>
+        ${
+          u.is_admin
+            ? ''
+            : `<button class="btn btn-ghost btn-sm" style="color:var(--error)" data-del-user="${esc(u.id)}" data-name="${esc(u.name || '')}" data-email="${esc(u.email || '')}">امسح</button>`
+        }
+      </div>`
+        )
+        .join('');
+      usersSlot.querySelectorAll('[data-del-user]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const id = b.getAttribute('data-del-user');
+          const name = b.getAttribute('data-name');
+          const email = b.getAttribute('data-email');
+          confirmDialog({
+            title: 'مسح حساب',
+            body: `متأكد إنك عايز تمسح حساب «${name}» (${email})؟\nهيتمسح: البروفايل، الاستوريز، الرسايل، الحظر، البلاغات، والإشعارات. مش هينفع نرجّعه.`,
+            okLabel: 'امسح الحساب',
+            errText: 'الحساب متمسحش. جرب تاني.',
+            onOk: async () => {
+              await DB.adminDeleteAccount(id);
+              toast('الحساب اتمسح');
+              render();
+            },
+          });
+        })
+      );
+    } catch (e) {
+      console.error(e);
+      usersSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب المستخدمين</div></div></div>`;
+    }
+  }
+  if (reportsSlot) {
+    try {
+      const reports = await DB.adminReports();
+      reportsSlot.innerHTML = reports.length
+        ? reports
+            .map(
+              (r) => `<div class="list-row"><div class="grow">
+          <div style="font-weight:600">${esc(r.reporter_name || '؟')} بلّغ على ${esc(r.reported_name || '؟')}</div>
+          <div class="muted">${esc(r.reason || '')}${r.note ? ' · ' + esc(r.note) : ''}</div>
+          <div class="muted">${esc(timeAgo(r.created_at))}</div></div></div>`
+            )
+            .join('')
+        : `<div class="list-row"><div class="grow"><div class="muted">مفيش بلاغات</div></div></div>`;
+    } catch (e) {
+      console.error(e);
+      reportsSlot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مش قادرين نجيب البلاغات</div></div></div>`;
+    }
+  }
 }
 
 function openStoryStart() {
@@ -735,6 +825,13 @@ function openStoryComposer(blob) {
   });
 }
 
+function storyViewersHtml(story) {
+  const list = story.viewers || [];
+  if (!list.length) return `<div class="story-views muted">مفيش حد شافها لسه</div>`;
+  const names = list.map((v) => v.name || 'حد').join('، ');
+  return `<div class="story-views"><div style="font-weight:600">شافها ${list.length}</div><div class="muted">${esc(names)}</div></div>`;
+}
+
 function openStoryViewer(story) {
   const { el, close } = storyOverlay(`
     <div class="story-head">
@@ -747,6 +844,7 @@ function openStoryViewer(story) {
         ? `<div class="story-photo"><img src="${esc(story.url)}" alt="" />${story.caption ? `<div class="story-cap-over">${esc(story.caption)}</div>` : ''}</div>`
         : `<div class="story-photo story-text-photo"><div class="story-text-big">${esc(story.caption || '')}</div></div>`
     }
+    ${story.mine ? storyViewersHtml(story) : ''}
     <div class="story-actions">
       ${
         story.mine
@@ -754,6 +852,14 @@ function openStoryViewer(story) {
           : `<button type="button" class="btn btn-ghost btn-sm" id="story-hide">خبّيها</button><button type="button" class="btn btn-ghost btn-sm" id="story-report">بلّغ</button>`
       }
     </div>`);
+  if (!story.mine) {
+    story.seen = true;
+    const ring = document.querySelector(`[data-story="${story.id}"] .story-ring`);
+    if (ring) ring.classList.add('story-ring-seen');
+    try {
+      if (DB.viewStory) DB.viewStory(story.id).catch(() => {});
+    } catch (e) {}
+  }
   const del = el.querySelector('#story-del');
   if (del)
     del.addEventListener('click', async () => {
@@ -1847,6 +1953,15 @@ async function viewProfile(user) {
         </div>
       </div>
 
+      ${
+        user.isAdmin
+          ? `<div class="section-title"><h3>الإدارة</h3></div>
+      <div class="list" id="admin-users-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+      <div class="section-title"><h3>البلاغات</h3></div>
+      <div class="list" id="admin-reports-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>`
+          : ''
+      }
+
       <div class="section-title"><h3>المحظورين</h3></div>
       <div class="list" id="blocked-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
 
@@ -1938,6 +2053,7 @@ async function viewProfile(user) {
             toast('مش قادرين نشيل الصورة. جرب تاني.');
           }
         });
+      if (user.isAdmin) loadAdminPanels(app);
       (async () => {
         const slot = app.querySelector('#blocked-slot');
         if (!slot) return;

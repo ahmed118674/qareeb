@@ -438,3 +438,8 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .story-text-photo { background: linear-gradient(135deg, var(--primary), #9b8cff); min-height: 300px; display: grid; place-items: center; padding: 24px; }
 .story-text-big { color: #fff; font-size: 22px; line-height: 1.5; text-align: center; white-space: pre-wrap; word-break: break-word; }
 .story-text-input { width: 100%; border-radius: 12px; border: 1px solid var(--border); padding: 12px; font: inherit; resize: vertical; background: var(--surface); color: var(--text); }
+
+.story-ring-seen { background: var(--border); }
+.story-views { margin-top: 10px; font-size: 13.5px; line-height: 1.5; }
+.confirm-body { margin: 14px 0 0; line-height: 1.65; white-space: pre-line; }
+.btn-danger { background: var(--error); color: #fff; border: 0; }

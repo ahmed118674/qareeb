@@ -397,7 +397,7 @@ const supabaseApi = {
         return null;
       }
     }
-    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '' } : null;
+    return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '', isAdmin: p.is_admin === true } : null;
   },
 
   async signUp({ name, email, password, year, reason, interests }) {
@@ -515,8 +515,11 @@ const supabaseApi = {
     if (error) throw error;
     const { data: hides } = await client.from('story_hides').select('story_id');
     const hidden = new Set((hides || []).map((h) => h.story_id));
+    const { data: views } = await client.from('story_views').select('story_id,viewer_id,viewed_at');
+    const viewRows = views || [];
+    const seenIds = new Set(viewRows.filter((v) => v.viewer_id === me.id).map((v) => v.story_id));
     const rows = (data || []).filter((s) => !hidden.has(s.id));
-    const ids = [...new Set(rows.map((s) => s.user_id))];
+    const ids = [...new Set(rows.map((s) => s.user_id).concat(viewRows.map((v) => v.viewer_id)))];
     const { data: people } = ids.length
       ? await client.from('profiles').select('id,name,avatar_url').in('id', ids)
       : { data: [] };
@@ -533,6 +536,10 @@ const supabaseApi = {
         mine: s.user_id === me.id,
         url: s.media_url || null,
         caption: s.caption || '',
+        seen: seenIds.has(s.id),
+        viewers: viewRows
+          .filter((v) => v.story_id === s.id)
+          .map((v) => ({ id: v.viewer_id, name: (byId[v.viewer_id] || {}).name || '', at: v.viewed_at })),
         createdAt: s.created_at,
         user: { id: p.id, name: p.name, avatar: p.avatar_url || '' },
       });
@@ -550,6 +557,31 @@ const supabaseApi = {
     }
     const { error } = await client.from('stories').delete().eq('id', story.id).eq('user_id', me.id);
     if (error) throw error;
+  },
+
+  async viewStory(storyId) {
+    const me = await myProfile();
+    const { error } = await client.from('story_views').insert({ story_id: storyId, viewer_id: me.id });
+    if (error && error.code !== '23505') throw error;
+  },
+
+  // الإدارة: لأحمد بس (الحماية في الداتابيز نفسها)
+  async adminListUsers() {
+    const { data, error } = await client.rpc('admin_list_users');
+    if (error) throw error;
+    return data || [];
+  },
+
+  async adminReports() {
+    const { data, error } = await client.rpc('admin_reports');
+    if (error) throw error;
+    return data || [];
+  },
+
+  async adminDeleteAccount(id) {
+    const { data, error } = await client.rpc('admin_delete_account', { target: id });
+    if (error) throw error;
+    return data;
   },
 
   async hideStory(storyId) {
