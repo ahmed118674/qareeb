@@ -2059,9 +2059,27 @@ async function render() {
 
   const chatId = /^#\/chat\//.test(hash) ? hash.replace(/^#\/chat\//, '').split('?')[0] : null;
   if (chatId) app.innerHTML = chatCache.id === chatId && chatCache.html ? chatCache.html : chatSkeleton();
-  const out = await route.view(user, match);
-  const sameAsCache = !!(chatId && chatCache.id === chatId && chatCache.html === out.html);
-  if (chatId && out.html) chatCache = { id: chatId, html: out.html };
+  // أي شاشة بترمي خطأ (نت بطيء أو مشكلة في البيانات) لازم تقول للمستخدم وتديه زر يحاول تاني،
+  // بدل ما يفضل واقف على شاشة فاضية
+  let out = null;
+  let failed = false;
+  try {
+    out = await route.view(user, match);
+  } catch (e) {
+    failed = true;
+    console.error(e);
+    out = {
+      html: `<div class="screen"><div class="wrap"><div class="appbar">${brand()}<div class="grow"><h1 style="font-size:24px">حصلت مشكلة</h1></div></div>${errorState(
+        'مش قادرين نحمّل الصفحة دي دلوقتي. اتأكد من النت وجرب تاني.'
+      )}${chatId ? `<a class="btn btn-ghost" href="#/messages" style="margin-top:8px">ارجع للرسايل</a>` : ''}</div></div>`,
+      mount() {
+        const r = app.querySelector('#retry');
+        if (r) r.addEventListener('click', () => render());
+      },
+    };
+  }
+  const sameAsCache = !failed && !!(chatId && chatCache.id === chatId && chatCache.html === out.html);
+  if (chatId && out.html && !failed) chatCache = { id: chatId, html: out.html };
   if (!sameAsCache) app.innerHTML = out.html;
   if (out.mount) out.mount();
   paintTabBadges();
