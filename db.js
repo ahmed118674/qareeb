@@ -378,7 +378,24 @@ const supabaseApi = {
   isDemo: false,
 
   async currentUser() {
-    const p = await myProfile();
+    let p;
+    try {
+      p = await myProfile();
+    } catch (ex) {
+      // جلسة قديمة لحساب اتمسح أو بروفايله مش موجود: بنجرب مرة كمان، وبعدين نقفل الجلسة
+      // بدل ما التطبيق يفضل يرمي أخطاء ويقف على شاشة مش عارف يدخلها
+      if (!ex || ex.code !== 'PGRST116') throw ex;
+      await new Promise((r) => setTimeout(r, 700));
+      try {
+        p = await myProfile(true);
+      } catch (e2) {
+        try {
+          await client.auth.signOut();
+        } catch (e3) {}
+        clearProfileCache();
+        return null;
+      }
+    }
     return p ? { id: p.id, name: p.name, email: p.email, year: p.year, reason: p.reason, interests: p.interests || [], faculty: p.faculty, onboarded: p.onboarded !== false, visible: p.visible !== false, avatar: p.avatar_url || '' } : null;
   },
 
