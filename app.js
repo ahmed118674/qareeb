@@ -8,6 +8,7 @@ let chatCh = null;
 let chatsCache = null;
 let connCache = null;
 let chatCache = { id: null, html: null };
+let discoverCache = null;
 
 // رقم الرسايل اللي لسه متقريتش على تاب "رسايل"
 async function paintTabBadges() {
@@ -582,7 +583,7 @@ async function viewDiscover(user) {
           : ''
       }
       <div class="section-title"><h3>ناس حواليك</h3><span class="muted" id="count"></span></div>
-      <div id="slot">${skeletons(3)}</div>
+      <div id="slot">${discoverCache || skeletons(3)}</div>
       ${tabbar('discover', { waves: 0 })}
     </div></div>`,
     mount() {
@@ -600,7 +601,7 @@ async function viewDiscover(user) {
       }
       const load = async () => {
         const slot = app.querySelector('#slot');
-        slot.innerHTML = skeletons(3);
+        if (!discoverCache) slot.innerHTML = skeletons(3);
         try {
           const people = await withTimeout(DB.listDiscover());
           app.querySelector('#count').textContent = people.length ? studentsLabel(people.length) : '';
@@ -613,6 +614,7 @@ async function viewDiscover(user) {
                 cta: 'غيّر سببك',
                 href: '#/profile',
               });
+          discoverCache = slot.innerHTML;
           slot.querySelectorAll('[data-more-user]').forEach((btn) =>
             btn.addEventListener('click', () => openMore(btn.getAttribute('data-more-user'), btn.getAttribute('data-name')))
           );
@@ -633,6 +635,7 @@ async function viewDiscover(user) {
           );
         } catch (ex) {
           console.error(ex);
+          if (discoverCache) { slot.innerHTML = discoverCache; return; }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
           if (r) r.addEventListener('click', load);
