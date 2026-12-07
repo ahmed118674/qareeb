@@ -601,53 +601,77 @@ async function viewDiscover(user) {
           if (r !== 'dismissed') nudge.remove();
         });
       }
-      const load = async () => {
+      const bindSlot = () => {
         const slot = app.querySelector('#slot');
+        if (!slot) return;
+        slot.querySelectorAll('[data-more-user]').forEach((btn) =>
+          btn.addEventListener('click', () => openMore(btn.getAttribute('data-more-user'), btn.getAttribute('data-name')))
+        );
+        slot.querySelectorAll('[data-wave]').forEach((btn) =>
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            btn.textContent = 'بيتبعت…';
+            try {
+              const wid = await DB.sendWave(btn.getAttribute('data-wave'));
+              if (wid) notifyPeer(wid, 'wave');
+              load();
+            } catch (ex) {
+              btn.disabled = false;
+              btn.innerHTML = `${svg('wave')} ابعت Wave`;
+              showErr(btn.closest('.person-card') || slot, 'الـWave مابعتش. اتأكد من النت وجرب تاني.');
+            }
+          })
+        );
+      };
+      const paint = (people) => {
+        const slot = app.querySelector('#slot');
+        if (!slot) return;
+        const html = people.length
+          ? `<div class="stack">${people.map((p) => personCard(p, user)).join('')}</div>`
+          : emptyState({
+              icon: 'users',
+              title: 'لسه مفيش حد بنفس سببك',
+              text: 'اكتشف بيوريك بس الطلبة اللي اختاروا نفس سببك. غيّر سببك تشوف ناس تانية، وأول ما حد يدخل بنفس سببك هيظهر هنا.',
+              cta: 'غيّر سببك',
+              href: '#/profile',
+            });
+        // بنلمس الشاشة بس لو القايمة اتغيرت فعلاً، عشان الضغطة اللي المستخدم فيها ماتضيعش
+        if (html === discoverCache) return;
+        slot.innerHTML = html;
+        discoverCache = html;
+        bindSlot();
+      };
+      const load = async (quiet = false) => {
+        const slot = app.querySelector('#slot');
+        if (!slot) return;
         if (!discoverCache) slot.innerHTML = skeletons(3);
         try {
           const people = await withTimeout(DB.listDiscover());
-          app.querySelector('#count').textContent = people.length ? studentsLabel(people.length) : '';
-          slot.innerHTML = people.length
-            ? `<div class="stack">${people.map((p) => personCard(p, user)).join('')}</div>`
-            : emptyState({
-                icon: 'users',
-                title: 'لسه مفيش حد بنفس سببك',
-                text: 'اكتشف بيوريك بس الطلبة اللي اختاروا نفس سببك. غيّر سببك تشوف ناس تانية، وأول ما حد يدخل بنفس سببك هيظهر هنا.',
-                cta: 'غيّر سببك',
-                href: '#/profile',
-              });
-          discoverCache = slot.innerHTML;
-          slot.querySelectorAll('[data-more-user]').forEach((btn) =>
-            btn.addEventListener('click', () => openMore(btn.getAttribute('data-more-user'), btn.getAttribute('data-name')))
-          );
-          slot.querySelectorAll('[data-wave]').forEach((btn) =>
-            btn.addEventListener('click', async () => {
-              btn.disabled = true;
-              btn.textContent = 'بيتبعت…';
-              try {
-                const wid = await DB.sendWave(btn.getAttribute('data-wave'));
-                if (wid) notifyPeer(wid, 'wave');
-                load();
-              } catch (ex) {
-                btn.disabled = false;
-                btn.innerHTML = `${svg('wave')} ابعت Wave`;
-                showErr(btn.closest('.person-card') || slot, 'الـWave مابعتش. اتأكد من النت وجرب تاني.');
-              }
-            })
-          );
+          const count = app.querySelector('#count');
+          if (count) count.textContent = people.length ? studentsLabel(people.length) : '';
+          paint(people);
         } catch (ex) {
           console.error(ex);
           if (discoverCache) {
             slot.innerHTML = discoverCache;
-            toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
+            if (!quiet) toast('مش قادرين نحدّث دلوقتي. اللي فوق آخر حاجة معروفة.');
             return;
           }
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
           const r = slot.querySelector('#retry');
-          if (r) r.addEventListener('click', load);
+          if (r) r.addEventListener('click', () => load());
         }
       };
       load();
+      // تحديث هادي كل ٤٥ ثانية: اللي بيدخل جديد بنفس سببك يظهر من غير ما تخرج من الشاشة وترجع
+      poll = setInterval(() => {
+        if (document.hidden) return;
+        const slot = app.querySelector('#slot');
+        if (!slot || !discoverCache) return;
+        if (slot.querySelector('button:disabled')) return;
+        load(true);
+      }, 45000);
+
     },
   };
 }
