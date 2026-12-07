@@ -167,3 +167,63 @@ create policy "messages mark seen" on public.messages
         and (w.from_id = auth.uid() or w.to_id = auth.uid())
     )
   );
+
+-- ============================================================
+-- إشعارات الويب: اشتراكات الأجهزة + الدوال اللي السيرفر بيستخدمها
+-- ============================================================
+-- اشتراكات الإشعارات
+create table if not exists public.push_subs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.push_subs enable row level security;
+
+drop policy if exists "push subs own" on public.push_subs;
+create policy "push subs own" on public.push_subs
+  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- حفظ اشتراك الجهاز (وبيتنقل للمستخدم الحالي لو نفس الجهاز)
+create or replace function public.save_push_sub(p_endpoint text, p_p256dh text, p_auth text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return; end if;
+  insert into public.push_subs (user_id, endpoint, p256dh, auth)
+  values (auth.uid(), p_endpoint, p_p256dh, p_auth)
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth;
+end $$;
+
+-- مين المفروض يوصله إشعار الشات ده
+create or replace function public.push_targets(p_wave uuid)
+returns table(endpoint text, p256dh text, auth text, from_name text, preview text)
+language plpgsql security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  w public.waves;
+  other uuid;
+  sname text;
+  prev text;
+begin
+  if me is null then return; end if;
+  select * into w from public.waves where id = p_wave;
+  if w.id is null then return; end if;
+  if w.from_id <> me and w.to_id <> me then return; end if;
+  if w.status = 'accepted' then
+    other := case when w.from_id = me then w.to_id else w.from_id end;
+  elsif w.status = 'pending' and w.from_id = me then
+    other := w.to_id;
+  else
+    return;
+  end if;
+  select p.name into sname from public.profiles p where p.id = me;
+  select m.text into prev from public.messages m where m.wave_id = p_wave order by m.created_at desc limit 1;
+  return query
+    select ps.endpoint, ps.p256dh, ps.auth, coalesce(sname, 'حد'), coalesce(prev, '')
+    from public.push_subs ps
+    where ps.user_id = other;
+end $$;
