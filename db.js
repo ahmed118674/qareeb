@@ -407,6 +407,12 @@ const supabaseApi = {
       options: { data: { name, year, reason, interests, faculty: CONFIG.facultyScope } },
     });
     if (error) throw error;
+    // سوبابيز مابترجعش خطأ لو الإيميل معمول له حساب — بترجع مستخدم من غير identities
+    if (data && data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      const e = new Error('EMAIL_TAKEN');
+      e.code = 'EMAIL_TAKEN';
+      throw e;
+    }
     return { user: data.user, session: data.session };
   },
 

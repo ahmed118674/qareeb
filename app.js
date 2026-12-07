@@ -69,7 +69,7 @@ const initial = (n) => String(n || '؟').trim()[0] || '؟';
 // الأفاتار: صورة لو موجودة، وإلا دايرة الحرف
 const avatarHtml = (name, url, cls = '') =>
   url
-    ? `<div class="avatar ${cls} has-photo"><span class="avatar-ini">${esc(initial(name))}</span><img src="${esc(url)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()" /></div>`
+    ? `<div class="avatar ${cls} has-photo"><span class="avatar-ini">${esc(initial(name))}</span><img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.remove('has-photo')" /></div>`
     : `<div class="avatar ${cls}">${esc(initial(name))}</div>`;
 
 // بنصغّر الصورة في المتصفح قبل الرفع، عشان صورة موبايل ١٢ ميجا متبقاش صفحة بطيئة
@@ -116,7 +116,8 @@ function timeAgo(iso) {
 // رسايل سوبابيز بتيجي بالإنجليزي. بنحوّلها لعربي عشان مفيش حد يشوف إنجليزي في التطبيق.
 function authErr(ex, fallback) {
   const m = String((ex && ex.message) || '');
-  if (/invalid login credentials/i.test(m)) return 'الإيميل أو كلمة السر مش مظبوطين.';
+  if (/EMAIL_TAKEN/i.test(m)) return 'الإيميل ده معمول له حساب قبل كده. سجل دخول بدل ما تعمل حساب جديد.';
+  if (/invalid login credentials/i.test(m)) return 'الإيميل أو كلمة السر مش مظبوطين. لو مش فاكر كلمة السر اضغط «نسيت كلمة السر؟» تحت.';
   if (/email not confirmed/i.test(m)) return 'لازم تأكد إيميلك الأول من اللينك اللي بعتناه.';
   if (/already registered|already exists|user already/i.test(m)) return 'الإيميل ده معمول له حساب قبل كده. سجل دخول.';
   if (/is invalid|invalid format|unable to validate email/i.test(m)) return 'الإيميل ده مش مظبوط. اتأكد منه وجرب تاني.';
@@ -433,9 +434,11 @@ async function viewSignup() {
             return go('#/login?note=created');
           } catch (ex) {
             const m = String(ex.message || '');
-            return (err.textContent = /already registered|already exists/i.test(m)
-              ? 'الإيميل ده معمول له حساب قبل كده. سجل دخول بدل ما تعمل حساب جديد.'
-              : /rate limit/i.test(m)
+            if (/EMAIL_TAKEN|already registered|already exists/i.test(m)) {
+              err.innerHTML = 'الإيميل ده معمول له حساب قبل كده. <a href="#/login?note=exists&email=' + encodeURIComponent(data.email || '') + '" style="color:var(--primary);font-weight:700">ادخل بحسابك</a> بدل ما تعمل حساب جديد.';
+              return;
+            }
+            return (err.textContent = /rate limit/i.test(m)
               ? 'الموقع مش قادر يعمل حسابات جديدة دلوقتي. جرب بعد شوية.'
               : m || 'حصلت مشكلة، جرب تاني');
           }
@@ -469,12 +472,15 @@ async function viewLogin() {
     ? 'اللينك ده اتستخدم قبل كده أو انتهت صلاحيته. لو حسابك اتأكد خلاص، سجل دخول عادي.'
     : /note=nosession/.test(qs)
     ? 'أكدنا اللينك بس مش عارفين نفتح جلستك. جرب تسجل دخول.'
+    : /note=exists/.test(qs)
+    ? 'الإيميل ده معمول له حساب قبل كده. اكتب كلمة السر بتاعتك، ولو نسيتها اضغط «نسيت كلمة السر؟».'
     : '';
+  const preEmail = decodeURIComponent((/email=([^&]+)/.exec(qs) || [])[1] || '');
   return {
     html: `<div class="screen"><div class="wrap narrow">
       <div class="appbar">${localStorage.getItem(ONBOARDED_KEY) ? '' : `<a class="btn-icon" href="#/onboarding/1">${svg('back')}</a>`}<div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
       <form class="form" id="f">
-        <div class="field"><label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com" /></div>
+        <div class="field"><label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com" value="${esc(preEmail)}" /></div>
         <div class="field"><label>كلمة السر</label><input id="pass" type="password" dir="ltr" /></div>
         <p class="error-text" id="err">${esc(note)}</p>
         <button class="btn btn-primary" type="submit">ادخل</button>
