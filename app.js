@@ -464,7 +464,7 @@ async function viewLogin() {
     : '';
   return {
     html: `<div class="screen"><div class="wrap narrow">
-      <div class="appbar"><a class="btn-icon" href="#/onboarding/1">${svg('back')}</a><div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
+      <div class="appbar">${localStorage.getItem(ONBOARDED_KEY) ? '' : `<a class="btn-icon" href="#/onboarding/1">${svg('back')}</a>`}<div class="grow"><h1 style="font-size:20px">ادخل على حسابك</h1></div></div>
       <form class="form" id="f">
         <div class="field"><label>الإيميل</label><input id="email" type="email" dir="ltr" placeholder="name@example.com" /></div>
         <div class="field"><label>كلمة السر</label><input id="pass" type="password" dir="ltr" /></div>
