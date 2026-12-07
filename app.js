@@ -69,7 +69,7 @@ const initial = (n) => String(n || '؟').trim()[0] || '؟';
 // الأفاتار: صورة لو موجودة، وإلا دايرة الحرف
 const avatarHtml = (name, url, cls = '') =>
   url
-    ? `<div class="avatar ${cls} has-photo"><span class="avatar-ini">${esc(initial(name))}</span><img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.remove('has-photo')" /></div>`
+    ? `<div class="avatar ${cls} has-photo"><span class="avatar-ini">${esc(initial(name))}</span><img src="${esc(url)}" alt="" loading="lazy" onerror="this.parentNode.classList.remove('has-photo');this.remove()" /></div>`
     : `<div class="avatar ${cls}">${esc(initial(name))}</div>`;
 
 // بنصغّر الصورة في المتصفح قبل الرفع، عشان صورة موبايل ١٢ ميجا متبقاش صفحة بطيئة
