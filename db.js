@@ -489,11 +489,12 @@ const supabaseApi = {
       hiddenAt[h.wave_id] = h.hidden_at;
     });
     for (const w of connected) {
-      const { data: msgs } = await client.from('messages').select('text,created_at').eq('wave_id', w.id).order('created_at', { ascending: false }).limit(1);
+      const { data: msgs } = await client.from('messages').select('text,created_at,deleted_at').eq('wave_id', w.id).order('created_at', { ascending: false }).limit(1);
       const last = msgs && msgs[0];
       const lastAt = last ? last.created_at : w.createdAt;
       if (hiddenAt[w.id] && new Date(lastAt) <= new Date(hiddenAt[w.id])) continue;
-      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt, unread: counts[w.id] || 0 });
+      const preview = last ? (last.deleted_at ? 'اتحذفت الرسالة' : last.text) : '';
+      chats.push({ id: w.id, user: w.user, lastMessage: preview, lastAt, unread: counts[w.id] || 0 });
     }
     return chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
