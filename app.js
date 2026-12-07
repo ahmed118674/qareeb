@@ -16,7 +16,7 @@ const go = (hash) => {
 };
 
 // أي طلب بيتعلق أكتر من كده بنعتبره فشل، عشان الشاشة متفضلش فاضية للأبد
-const withTimeout = (p, ms = 12000) =>
+const withTimeout = (p, ms = 8000) =>
   Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
 function timeAgo(iso) {
