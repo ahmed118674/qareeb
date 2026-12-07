@@ -227,3 +227,39 @@ begin
     from public.push_subs ps
     where ps.user_id = other;
 end $$;
+
+-- ============================================================
+-- ريأكشنز الشات: صف واحد لكل (رسالة + مستخدم)
+-- ============================================================
+create table if not exists public.reactions (
+  id uuid primary key default gen_random_uuid(),
+  message_id uuid not null references public.messages(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  emoji text not null check (char_length(emoji) between 1 and 8),
+  created_at timestamptz not null default now(),
+  unique (message_id, user_id)
+);
+create index if not exists reactions_message_idx on public.reactions (message_id);
+alter table public.reactions enable row level security;
+
+drop policy if exists "reactions read" on public.reactions;
+create policy "reactions read" on public.reactions for select to authenticated using (
+  exists (
+    select 1 from public.messages m join public.waves w on w.id = m.wave_id
+    where m.id = message_id and w.status = 'accepted' and (w.from_id = auth.uid() or w.to_id = auth.uid())
+  )
+);
+
+drop policy if exists "reactions insert own" on public.reactions;
+create policy "reactions insert own" on public.reactions for insert to authenticated with check (
+  user_id = auth.uid() and exists (
+    select 1 from public.messages m join public.waves w on w.id = m.wave_id
+    where m.id = message_id and w.status = 'accepted' and (w.from_id = auth.uid() or w.to_id = auth.uid())
+  )
+);
+
+drop policy if exists "reactions update own" on public.reactions;
+create policy "reactions update own" on public.reactions for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "reactions delete own" on public.reactions;
+create policy "reactions delete own" on public.reactions for delete to authenticated using (user_id = auth.uid());

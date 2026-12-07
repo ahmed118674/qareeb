@@ -671,6 +671,46 @@ async function viewMessages() {
 
 /* ---------- شات ---------- */
 
+/* ---------- ريأكشنز الشات ---------- */
+const REACT_EMOJIS = ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'];
+
+// بيكر واحد مشترك على مستوى الصفحة، عشان التنقل بين الشاتات ميسيبش نسخ ورا بعضها
+function reactPicker() {
+  let p = document.getElementById('react-picker');
+  if (p) return p;
+  p = document.createElement('div');
+  p.id = 'react-picker';
+  p.className = 'react-picker';
+  p.hidden = true;
+  p.innerHTML = REACT_EMOJIS.map((e) => `<button type="button" data-emoji="${e}">${e}</button>`).join('');
+  document.body.appendChild(p);
+  document.addEventListener('click', (e) => {
+    if (p.hidden) return;
+    if (p.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('.bubble')) return;
+    p.hidden = true;
+  });
+  window.addEventListener('scroll', () => {
+    p.hidden = true;
+  }, true);
+  return p;
+}
+
+function showReactPicker(bubbleEl) {
+  const p = reactPicker();
+  p.dataset.msg = bubbleEl.getAttribute('data-id') || '';
+  p.hidden = false;
+  const r = bubbleEl.getBoundingClientRect();
+  const w = p.offsetWidth;
+  const h = p.offsetHeight;
+  let top = r.top - h - 8;
+  if (top < 8) top = r.bottom + 8;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+  p.style.top = Math.round(top) + 'px';
+  p.style.left = Math.round(left) + 'px';
+}
+
 async function viewChat(user, match) {
   const chat = await withTimeout(DB.getChat(match[1]));
   if (!chat) {
@@ -685,7 +725,8 @@ async function viewChat(user, match) {
     };
   }
   const tick = (m) => (m.mine ? `<span class="tick" data-tick="${m.seen ? '1' : '0'}">${m.seen ? '✓✓' : '✓'}</span>` : '');
-  const bubble = (m) => `<div class="bubble ${m.mine ? 'me' : 'them'}" data-id="${esc(m.id)}">${esc(m.text)}<span class="t">${clock(m.createdAt)}${tick(m)}</span></div>`;
+  const bubble = (m) =>
+    `<div class="msg-row ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}"><div class="bubble ${m.mine ? 'me' : 'them'}" data-id="${esc(m.id)}">${esc(m.text)}<span class="t">${clock(m.createdAt)}${tick(m)}</span></div><div class="reacts" data-reacts="${esc(m.id)}"></div></div>`;
   const emptyMsgs = `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
   const paint = (msgs) => (msgs.length ? msgs.map(bubble).join('') : emptyMsgs);
 
@@ -720,6 +761,124 @@ async function viewChat(user, match) {
         list.scrollTop = list.scrollHeight;
       };
       scrollDown();
+
+      // ---------- ريأكشنز ----------
+      let reactions = (chat.reactions || []).slice();
+      let pickerHideT = null;
+      const picker = reactPicker();
+
+      const mineOn = (msgId) => reactions.find((r) => r.messageId === msgId && r.userId === me) || null;
+
+      // بنغيّر شرايط الريأكشن في مكانها بس، من غير أي إعادة رسم للشات ولا للخانة
+      const paintReacts = (msgId) => {
+        const box = list.querySelector('.reacts[data-reacts="' + msgId + '"]');
+        if (!box) return;
+        const rows = reactions.filter((r) => r.messageId === msgId);
+        if (!rows.length) {
+          box.innerHTML = '';
+          return;
+        }
+        const counts = new Map();
+        rows.forEach((r) => counts.set(r.emoji, (counts.get(r.emoji) || 0) + 1));
+        const mine = mineOn(msgId);
+        box.innerHTML = Array.from(counts.entries())
+          .map(
+            ([emoji, n]) =>
+              `<button type="button" class="react-chip${mine && mine.emoji === emoji ? ' mine' : ''}" data-emoji="${emoji}">${emoji}${n > 1 ? `<span>${n}</span>` : ''}</button>`
+          )
+          .join('');
+      };
+      const paintAllReacts = () => shown.forEach((m) => paintReacts(m.id));
+
+      const setLocal = (msgId, userId, emoji) => {
+        reactions = reactions.filter((r) => !(r.messageId === msgId && r.userId === userId));
+        if (emoji) reactions.push({ messageId: msgId, userId, emoji });
+        paintReacts(msgId);
+      };
+
+      const react = async (msgId, emoji) => {
+        if (!msgId || !emoji) return;
+        const cur = mineOn(msgId);
+        const off = !!(cur && cur.emoji === emoji);
+        try {
+          if (off) await DB.clearReaction(msgId);
+          else await DB.setReaction(msgId, emoji);
+          setLocal(msgId, me, off ? '' : emoji);
+          if (chatCh) DB.sendChatEvent(chatCh, 'react', { from: me, id: msgId, emoji: off ? '' : emoji });
+        } catch (e) {}
+      };
+
+      // ضغطة طويلة على الموبايل
+      let pressT = null;
+      list.addEventListener(
+        'touchstart',
+        (e) => {
+          const b = e.target.closest ? e.target.closest('.bubble') : null;
+          if (!b) return;
+          const t = e.touches && e.touches[0];
+          const x0 = t ? t.clientX : 0;
+          const y0 = t ? t.clientY : 0;
+          let moved = false;
+          clearTimeout(pressT);
+          pressT = setTimeout(() => {
+            if (!moved) showReactPicker(b);
+          }, 420);
+          const mv = (ev) => {
+            const p = ev.touches && ev.touches[0];
+            if (!p) return;
+            if (Math.abs(p.clientX - x0) > 10 || Math.abs(p.clientY - y0) > 10) {
+              moved = true;
+              clearTimeout(pressT);
+            }
+          };
+          const end = () => {
+            clearTimeout(pressT);
+            list.removeEventListener('touchmove', mv);
+            list.removeEventListener('touchend', end);
+          };
+          list.addEventListener('touchmove', mv, { passive: true });
+          list.addEventListener('touchend', end, { passive: true });
+        },
+        { passive: true }
+      );
+
+      // هوفر على الديسكتوب
+      list.addEventListener('mouseover', (e) => {
+        const b = e.target.closest ? e.target.closest('.bubble') : null;
+        if (!b) return;
+        clearTimeout(pickerHideT);
+        showReactPicker(b);
+      });
+      list.addEventListener('mouseout', (e) => {
+        if (e.target.closest && e.target.closest('.bubble')) {
+          clearTimeout(pickerHideT);
+          pickerHideT = setTimeout(() => {
+            picker.hidden = true;
+          }, 350);
+        }
+      });
+      picker.onmouseenter = () => clearTimeout(pickerHideT);
+      picker.onmouseleave = () => {
+        picker.hidden = true;
+      };
+      picker.onclick = (e) => {
+        const btn = e.target.closest('button[data-emoji]');
+        if (!btn) return;
+        const id = picker.dataset.msg;
+        picker.hidden = true;
+        react(id, btn.getAttribute('data-emoji'));
+      };
+      list.addEventListener('click', (e) => {
+        const chip = e.target.closest ? e.target.closest('.react-chip') : null;
+        if (!chip) return;
+        const row = chip.closest('.msg-row');
+        if (!row) return;
+        react(row.getAttribute('data-msg'), chip.getAttribute('data-emoji'));
+      });
+      list.addEventListener('scroll', () => {
+        picker.hidden = true;
+      }, { passive: true });
+      paintAllReacts();
 
       // مؤشر الكتابة: بنغيّر نص عنصر واحد بس، مش بنلمس الشات ولا خانة الكتابة
       const showTyping = (on) => {
@@ -775,6 +934,7 @@ async function viewChat(user, match) {
           const stick = nearBottom();
           list.innerHTML = paint(msgs);
           shown = msgs.slice();
+          paintAllReacts();
           if (stick) scrollDown();
           syncTicks(msgs);
           if (msgs.some((m) => !m.mine && !m.seen)) markSeen();
@@ -784,6 +944,7 @@ async function viewChat(user, match) {
         const added = msgs.slice(shown.length);
         added.forEach((m) => list.insertAdjacentHTML('beforeend', bubble(m)));
         shown = msgs.slice();
+        paintAllReacts();
         if (stick) scrollDown();
         syncTicks(msgs);
         if (added.some((m) => !m.mine && !m.seen)) markSeen();
@@ -798,6 +959,9 @@ async function viewChat(user, match) {
             el.setAttribute('data-tick', '1');
             el.textContent = '✓✓';
           });
+        } else if (kind === 'react') {
+          if (!payload || !payload.id || payload.from === me) return;
+          setLocal(payload.id, payload.from, payload.emoji || '');
         }
       }) : null;
       chatCh = ch;
@@ -871,7 +1035,13 @@ async function viewChat(user, match) {
         if (document.hidden) return;
         try {
           const fresh = await DB.getChat(chat.id);
-          if (fresh) apply(fresh.messages);
+          if (fresh) {
+            apply(fresh.messages);
+            if (fresh.reactions) {
+              reactions = fresh.reactions.slice();
+              paintAllReacts();
+            }
+          }
         } catch (ex) {}
       }, 5000);
     },

@@ -238,7 +238,9 @@ const localApi = {
     const other = pub(s.users.find((u) => u.id === (w.fromId === me.id ? w.toId : w.fromId)));
     const messages = s.messages.filter((m) => m.waveId === waveId)
       .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt, seen: !!m.seen }));
-    return { id: w.id, user: other, messages };
+    const ids = messages.map((m) => m.id);
+    const reactions = (s.reactions || []).filter((r) => ids.indexOf(r.messageId) >= 0);
+    return { id: w.id, user: other, messages, reactions };
   },
 
   async sendMessage(waveId, text) {
@@ -266,6 +268,21 @@ const localApi = {
     s.messages.forEach((m) => {
       if (m.waveId === waveId && m.fromId !== me.id) m.seen = true;
     });
+    lsWrite(s);
+  },
+
+  async setReaction(messageId, emoji) {
+    const s = state();
+    const me = meOf(s);
+    s.reactions = (s.reactions || []).filter((r) => !(r.messageId === messageId && r.userId === me.id));
+    s.reactions.push({ messageId, userId: me.id, emoji });
+    lsWrite(s);
+  },
+
+  async clearReaction(messageId) {
+    const s = state();
+    const me = meOf(s);
+    s.reactions = (s.reactions || []).filter((r) => !(r.messageId === messageId && r.userId === me.id));
     lsWrite(s);
   },
 
@@ -463,9 +480,16 @@ const supabaseApi = {
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
     const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
     const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen').eq('wave_id', waveId).order('created_at');
+    const ids = (msgs || []).map((m) => m.id);
+    let reactions = [];
+    if (ids.length) {
+      const { data: rs } = await client.from('reactions').select('message_id,user_id,emoji').in('message_id', ids);
+      reactions = (rs || []).map((r) => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji }));
+    }
     return {
       id: w.id, user: other,
       messages: (msgs || []).map((m) => ({ id: m.id, text: m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen })),
+      reactions,
     };
   },
 
@@ -484,6 +508,21 @@ const supabaseApi = {
     const { error } = await client
       .from('messages').update({ seen: true })
       .eq('wave_id', waveId).neq('from_id', me.id).eq('seen', false);
+    if (error) throw error;
+  },
+
+  // ريأكشن واحد لكل واحد على الرسالة. نفس الإيموجي تاني = بيتشال.
+  async setReaction(messageId, emoji) {
+    const me = await myProfile();
+    const { error } = await client
+      .from('reactions')
+      .upsert({ message_id: messageId, user_id: me.id, emoji }, { onConflict: 'message_id,user_id' });
+    if (error) throw error;
+  },
+
+  async clearReaction(messageId) {
+    const me = await myProfile();
+    const { error } = await client.from('reactions').delete().eq('message_id', messageId).eq('user_id', me.id);
     if (error) throw error;
   },
 

@@ -334,3 +334,23 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 /* تنبيه الإشعارات جوه الشات */
 .push-nudge { display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 10px 12px; border-radius: 12px; background: var(--primary-light, #f1f0ff); font-size: 13px; }
 .push-nudge span { flex: 1; }
+
+/* ---------- ريأكشنز الشات ---------- */
+.msg-row { display: flex; flex-direction: column; max-width: 100%; }
+.msg-row.me { align-items: flex-end; }
+.msg-row.them { align-items: flex-start; }
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.reacts:empty { display: none; }
+.react-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; font-size: 12px; line-height: 1;
+  border-radius: 999px; background: var(--surface); border: 1px solid var(--border); color: var(--text); cursor: pointer;
+}
+.react-chip.mine { border-color: var(--primary); background: var(--primary-light); }
+.react-chip span { font-size: 10.5px; color: var(--text-2); }
+.react-picker {
+  position: fixed; z-index: 60; display: flex; gap: 2px; padding: 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-l);
+}
+.react-picker[hidden] { display: none; }
+.react-picker button { font-size: 19px; line-height: 1; padding: 4px 6px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
+.react-picker button:hover { background: var(--primary-light); }
