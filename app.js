@@ -50,6 +50,19 @@ function timeAgo(iso) {
   const d = Math.floor(s / 86400);
   return d === 1 ? 'امبارح' : `من ${d} أيام`;
 }
+// رسايل سوبابيز بتيجي بالإنجليزي. بنحوّلها لعربي عشان مفيش حد يشوف إنجليزي في التطبيق.
+function authErr(ex, fallback) {
+  const m = String((ex && ex.message) || '');
+  if (/invalid login credentials/i.test(m)) return 'الإيميل أو كلمة السر مش مظبوطين.';
+  if (/email not confirmed/i.test(m)) return 'لازم تأكد إيميلك الأول من اللينك اللي بعتناه.';
+  if (/already registered|already exists|user already/i.test(m)) return 'الإيميل ده معمول له حساب قبل كده. سجل دخول.';
+  if (/is invalid|invalid format|unable to validate email/i.test(m)) return 'الإيميل ده مش مظبوط. اتأكد منه وجرب تاني.';
+  if (/rate limit|too many|security purposes/i.test(m)) return 'محاولات كتير في وقت قصير. جرب بعد شوية.';
+  if (/failed to fetch|network|load failed|timeout/i.test(m)) return 'في مشكلة في النت. اتأكد من الاتصال وجرب تاني.';
+  if (/at least 6|password should be/i.test(m)) return 'كلمة السر لازم ٦ حروف على الأقل.';
+  return fallback;
+}
+
 const studentsLabel = (n) => (n === 1 ? 'طالب واحد' : n === 2 ? 'طالبين' : n <= 10 ? `${n} طلاب` : `${n} طالب`);
 const clock = (iso) => new Date(iso).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
 const greeting = () => {
@@ -136,6 +149,25 @@ const offlineBar = () =>
          <span>${svg('refresh')}</span><span>انت مش متصل بالإنترنت. هنحاول تاني أول ما الشبكة ترجع.</span>
        </div>`;
 
+// بنغيّر شريط "مش متصل" في مكانه بس. مش بنعيد رسم الشاشة، عشان الكلام اللي في خانة الكتابة ميضيعش.
+function refreshOffline() {
+  const screen = app.querySelector('.screen');
+  if (!screen) return;
+  const bar = screen.querySelector('.alert-offline');
+  if (navigator.onLine) {
+    if (bar) bar.remove();
+    return;
+  }
+  if (bar) return;
+  const host = screen.querySelector('.appbar') || screen.firstElementChild;
+  const el = document.createElement('div');
+  el.className = 'alert alert-offline';
+  el.style.cssText = 'margin:0 16px 12px;border-radius:12px';
+  el.innerHTML = `<span>${svg('refresh')}</span><span>انت مش متصل بالإنترنت. هنحاول تاني أول ما الشبكة ترجع.</span>`;
+  if (host && host.parentNode) host.parentNode.insertBefore(el, host.nextSibling);
+  else screen.prepend(el);
+}
+
 const demoBadge = () => (DB.isDemo ? `<span class="badge-demo">نسخة تجريبية</span>` : '');
 
 function emptyState({ icon = 'users', title, text, cta, href }) {
@@ -146,6 +178,9 @@ function emptyState({ icon = 'users', title, text, cta, href }) {
     ${cta ? `<a class="btn btn-primary" href="${href}">${esc(cta)}</a>` : ''}
   </div>`;
 }
+
+const chatSkeleton = () =>
+  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div><div class="name">…</div></div></div><div class="msgs">${skeletons(2)}</div></div>`;
 
 const skeletons = (n = 3) =>
   `<div class="stack">${Array.from({ length: n })
@@ -399,7 +434,7 @@ async function viewLogin() {
           const m = String(ex.message || '');
           err.textContent = /rate limit/i.test(m)
             ? 'الموقع مش بيقدر يبعت إيميلات دلوقتي. جرب تاني بعد شوية.'
-            : m || 'مش عارفين نبعت اللينك، جرب تاني';
+            : authErr(ex, 'مش عارفين نبعت اللينك، جرب تاني');
         }
       });
       app.querySelector('#f').addEventListener('submit', async (e) => {
@@ -411,7 +446,7 @@ async function viewLogin() {
           await DB.signIn({ email: app.querySelector('#email').value.trim(), password: app.querySelector('#pass').value });
           go('#/discover');
         } catch (ex) {
-          err.textContent = ex.message || 'مش عارفين ندخلك، جرب تاني';
+          err.textContent = authErr(ex, 'مش عارفين ندخلك، جرب تاني');
         }
       });
     },
@@ -874,6 +909,7 @@ async function viewChat(user, match) {
       })}</div></div>`,
     };
   }
+  const other = chat.user || { name: '؟', year: '' };
   const tick = (m) => (m.mine ? `<span class="tick" data-tick="${m.seen ? '1' : '0'}">${m.seen ? '✓✓' : '✓'}</span>` : '');
   const bubble = (m) =>
     `<div class="msg-row ${m.mine ? 'me' : 'them'}" data-msg="${esc(m.id)}"><div class="bubble ${m.mine ? 'me' : 'them'}${m.deleted ? ' deleted' : ''}" data-id="${esc(m.id)}">${m.deleted ? 'اتحذفت الرسالة' : esc(m.text)}<span class="t">${clock(m.createdAt)}${m.deleted ? '' : tick(m)}</span></div><div class="reacts" data-reacts="${esc(m.id)}"></div></div>`;
@@ -884,8 +920,8 @@ async function viewChat(user, match) {
     html: `<div class="screen chat">
       <div class="chat-head">
         <a class="btn-icon" href="#/messages">${svg('back')}</a>
-        <div class="avatar sm">${esc(initial(chat.user.name))}</div>
-        <div><div class="name">${esc(chat.user.name)}</div><div class="sub">${esc(chat.user.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
+        <div class="avatar sm">${esc(initial(other.name))}</div>
+        <div><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
       </div>
       ${offlineBar()}
       <div class="msgs" id="msgs">${paint(chat.messages)}</div>
@@ -1021,7 +1057,10 @@ async function viewChat(user, match) {
           else await DB.setReaction(msgId, emoji);
           setLocal(msgId, me, off ? '' : emoji);
           if (chatCh) DB.sendChatEvent(chatCh, 'react', { from: me, id: msgId, emoji: off ? '' : emoji });
-        } catch (e) {}
+        } catch (e) {
+          const p = app.querySelector('#send-err');
+          if (p) p.textContent = 'الريأكشن ماحصلش. جرب تاني.';
+        }
       };
 
       // ضغطة طويلة على الموبايل
@@ -1658,9 +1697,6 @@ async function notifyPeer(waveId, kind) {
 }
 
 async function render() {
-  try {
-    localStorage.setItem('qareeb_visits', String(Number(localStorage.getItem('qareeb_visits') || '0') + 1));
-  } catch (e) {}
   if (poll) {
     clearInterval(poll);
     poll = null;
@@ -1691,6 +1727,7 @@ async function render() {
     else return go('#/onboarding/1');
   }
 
+  if (/^#\/chat\//.test(hash)) app.innerHTML = chatSkeleton();
   const out = await route.view(user, match);
   app.innerHTML = out.html;
   if (out.mount) out.mount();
@@ -1721,7 +1758,7 @@ if (DB.onAuthChange) {
   });
 }
 
-window.addEventListener('online', () => render());
+window.addEventListener('online', refreshOffline);
 
 /* ===== تحديث تلقائي: لو فيه نسخة جديدة على السيرفر، الصفحة بتحدث نفسها ===== */
 const BUILD_FILES = ['./app.js', './db.js', './styles.css'];
@@ -1741,6 +1778,7 @@ let buildSig = null;
 let reloadedOnce = false;
 async function checkBuild() {
   if (document.hidden || reloadedOnce) return;
+  if (/^#\/(signup|login|reset)/.test(location.hash)) return;
   const a = document.activeElement;
   if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.value.trim()) return;
   const sig = await buildSignature();
@@ -1755,5 +1793,11 @@ setInterval(checkBuild, 120000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkBuild(); });
 window.addEventListener('focus', checkBuild);
 
-window.addEventListener('offline', () => render());
+window.addEventListener('offline', refreshOffline);
+
+// بنحسب الزيارة مرة واحدة كل ما الصفحة تفتح، مش كل شاشة.
+try {
+  localStorage.setItem('qareeb_visits', String(Number(localStorage.getItem('qareeb_visits') || '0') + 1));
+} catch (e) {}
+
 render();

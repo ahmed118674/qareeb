@@ -600,6 +600,8 @@ const supabaseApi = {
       const ch = client.channel('chat:' + waveId, { config: { broadcast: { self: false } } });
       ch.on('broadcast', { event: 'typing' }, (msg) => onEvent('typing', (msg && msg.payload) || {}));
       ch.on('broadcast', { event: 'read' }, (msg) => onEvent('read', (msg && msg.payload) || {}));
+      ch.on('broadcast', { event: 'react' }, (msg) => onEvent('react', (msg && msg.payload) || {}));
+      ch.on('broadcast', { event: 'delete' }, (msg) => onEvent('delete', (msg && msg.payload) || {}));
       ch.subscribe(() => {});
       return ch;
     } catch (e) {
@@ -633,8 +635,15 @@ const supabaseApi = {
   async badges() {
     const me = await myProfile();
     const { count } = await client.from('waves').select('id', { count: 'exact', head: true }).eq('to_id', me.id).eq('status', 'pending');
-    const { data: unseen } = await client.from('messages').select('wave_id').eq('seen', false).neq('from_id', me.id);
-    return { waves: count || 0, unread: (unseen || []).length };
+    const { data: unseen } = await client.from('messages').select('wave_id,created_at').eq('seen', false).neq('from_id', me.id);
+    // محادثة اتحذفت من عندي ولسه فيها رسايل قديمة مش المفروض تتحسب في العداد
+    const { data: hides } = await client.from('chat_hides').select('wave_id,hidden_at');
+    const hiddenAt = {};
+    (hides || []).forEach((h) => {
+      hiddenAt[h.wave_id] = h.hidden_at;
+    });
+    const unread = (unseen || []).filter((m) => !hiddenAt[m.wave_id] || new Date(m.created_at) > new Date(hiddenAt[m.wave_id])).length;
+    return { waves: count || 0, unread };
   },
 };
 

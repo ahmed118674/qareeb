@@ -146,6 +146,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 [data-theme='dark'] .chip.soft { color: var(--text); }
 .chips .chip.extra { display: none; }
 .chips.open .chip.extra { display: inline-flex; }
+.chips .chip.extra.on { display: inline-flex; }
 .chip-more { border-style: dashed; background: transparent; color: var(--text-2); font-weight: 600; }
 .chip-more:hover { color: var(--text); border-color: var(--text-2); }
 .ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -275,6 +276,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
   max-width: 78%; padding: var(--s2) var(--s3) 6px; border-radius: var(--r-l);
   background: var(--surface); border: 1px solid var(--border); font-size: 14.5px; line-height: 1.55;
 }
+.bubble { overflow-wrap: anywhere; word-break: break-word; }
 .bubble .t { display: block; font-size: 10.5px; color: var(--text-2); margin-top: 2px; }
 .bubble.them { align-self: flex-start; border-start-start-radius: 6px; }
 .bubble.me { align-self: flex-end; background: var(--primary); border-color: transparent; color: #fff; border-start-end-radius: 6px; }
