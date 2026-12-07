@@ -601,28 +601,29 @@ async function viewDiscover(user) {
           if (r !== 'dismissed') nudge.remove();
         });
       }
-      const bindSlot = () => {
-        const slot = app.querySelector('#slot');
-        if (!slot) return;
-        slot.querySelectorAll('[data-more-user]').forEach((btn) =>
-          btn.addEventListener('click', () => openMore(btn.getAttribute('data-more-user'), btn.getAttribute('data-name')))
-        );
-        slot.querySelectorAll('[data-wave]').forEach((btn) =>
-          btn.addEventListener('click', async () => {
-            btn.disabled = true;
-            btn.textContent = 'بيتبعت…';
-            try {
-              const wid = await DB.sendWave(btn.getAttribute('data-wave'));
-              if (wid) notifyPeer(wid, 'wave');
-              load();
-            } catch (ex) {
-              btn.disabled = false;
-              btn.innerHTML = `${svg('wave')} ابعت Wave`;
-              showErr(btn.closest('.person-card') || slot, 'الـWave مابعتش. اتأكد من النت وجرب تاني.');
-            }
-          })
-        );
-      };
+      // مستمع واحد على الحاوية: القايمة بتترسم من الكاش في أكتر من حالة، فالربط بالعناصر نفسها بيضيع
+      const slotEl = app.querySelector('#slot');
+      if (slotEl)
+        slotEl.addEventListener('click', async (e) => {
+          const moreBtn = e.target.closest('[data-more-user]');
+          if (moreBtn) {
+            openMore(moreBtn.getAttribute('data-more-user'), moreBtn.getAttribute('data-name'));
+            return;
+          }
+          const btn = e.target.closest('[data-wave]');
+          if (!btn || btn.disabled) return;
+          btn.disabled = true;
+          btn.textContent = 'بيتبعت…';
+          try {
+            const wid = await DB.sendWave(btn.getAttribute('data-wave'));
+            if (wid) notifyPeer(wid, 'wave');
+            load();
+          } catch (ex) {
+            btn.disabled = false;
+            btn.innerHTML = `${svg('wave')} ابعت Wave`;
+            showErr(btn.closest('.person-card') || app.querySelector('#slot'), 'الـWave مابعتش. اتأكد من النت وجرب تاني.');
+          }
+        });
       const paint = (people) => {
         const slot = app.querySelector('#slot');
         if (!slot) return;
@@ -639,7 +640,6 @@ async function viewDiscover(user) {
         if (html === discoverCache) return;
         slot.innerHTML = html;
         discoverCache = html;
-        bindSlot();
       };
       const load = async (quiet = false) => {
         const slot = app.querySelector('#slot');
