@@ -1495,6 +1495,9 @@ async function viewProfile(user) {
         </div>
       </div>
 
+      <div class="section-title"><h3>المحظورين</h3></div>
+      <div class="list" id="blocked-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+
       <div class="section-title"><h3>الإعدادات</h3></div>
       <div class="list">
         <div class="list-row">
@@ -1521,9 +1524,6 @@ async function viewProfile(user) {
           <button class="btn btn-secondary btn-sm" type="button" id="push-btn">${esc(pushBtnText())}</button>
         </div>
       </div>
-
-      <div class="section-title"><h3>المحظورين</h3></div>
-      <div class="list" id="blocked-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
 
       <div class="section-title"><h3>تعديل</h3></div>
       <form class="form" id="f">
@@ -1592,7 +1592,7 @@ async function viewProfile(user) {
         try {
           const list = await DB.listBlocked();
           if (!list.length) {
-            slot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مفيش حد محظور.</div></div></div>`;
+            slot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مفيش حد محظور</div></div></div>`;
             return;
           }
           slot.innerHTML = list
