@@ -582,6 +582,11 @@ const supabaseApi = {
     return data || [];
   },
 
+  async touchPresence() {
+    const { error } = await client.rpc('touch_presence');
+    if (error) throw error;
+  },
+
   async adminSetStatus(id, status) {
     const { data, error } = await client.rpc('admin_set_status', { target: id, new_status: status });
     if (error) throw error;
@@ -627,7 +632,7 @@ const supabaseApi = {
   async listDiscover() {
     const me = await myProfile();
     const { data: people, error } = await client
-      .from('profiles').select('id,name,year,reason,interests,faculty,avatar_url')
+      .from('profiles').select('id,name,year,reason,interests,faculty,avatar_url,last_seen_at')
       .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id).is('deleted_at', null);
     if (error) throw error;
     const blocked = await this.blocks();
@@ -642,7 +647,7 @@ const supabaseApi = {
           else if (w.status === 'pending') link = w.from_id === me.id ? 'sent' : 'incoming';
           else if (w.status === 'declined') link = w.from_id === me.id ? 'declined' : 'none';
         }
-        return { ...u, avatar: u.avatar_url || '', near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
+        return { ...u, avatar: u.avatar_url || '', lastSeen: u.last_seen_at || null, near: 'في نفس الكلية', compat: compatOf(me, u), link, waveId: w ? w.id : null };
       })
       .sort((a, b) => b.compat - a.compat);
   },
@@ -652,10 +657,10 @@ const supabaseApi = {
     const { data: waves, error } = await client.from('waves').select('id,from_id,to_id,status,created_at').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
     if (error) throw error;
     const ids = [...new Set((waves || []).flatMap((w) => [w.from_id, w.to_id]))];
-    const { data: people } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url').in('id', ids);
+    const { data: people } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url,last_seen_at').in('id', ids);
     const byId = (id) => {
       const p = (people || []).find((x) => x.id === id);
-      return p ? { ...p, avatar: p.avatar_url || '' } : { name: '؟' };
+      return p ? { ...p, avatar: p.avatar_url || '', lastSeen: p.last_seen_at || null } : { name: '؟' };
     };
     const blocked = await this.blocks();
     const otherOf = (w) => (w.from_id === me.id ? w.to_id : w.from_id);
@@ -779,7 +784,7 @@ const supabaseApi = {
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
     const blocked = await this.blocks();
     if (blocked.indexOf(otherId) >= 0) return null;
-    const { data: other } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url').eq('id', otherId).single();
+    const { data: other } = await client.from('profiles').select('id,name,year,reason,interests,avatar_url,last_seen_at').eq('id', otherId).single();
     const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen,deleted_at').eq('wave_id', waveId).order('created_at');
     const { data: hiddenRows } = await client.from('message_hides').select('message_id');
     const hiddenSet = {};
@@ -794,7 +799,7 @@ const supabaseApi = {
       reactions = (rs || []).map((r) => ({ messageId: r.message_id, userId: r.user_id, emoji: r.emoji }));
     }
     return {
-      id: w.id, user: other ? { ...other, avatar: other.avatar_url || '' } : null,
+      id: w.id, user: other ? { ...other, avatar: other.avatar_url || '', lastSeen: other.last_seen_at || null } : null,
       messages: visible.map((m) => ({ id: m.id, text: m.deleted_at ? '' : m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen, deleted: !!m.deleted_at })),
       reactions,
     };

@@ -97,6 +97,35 @@ const go = (hash) => {
 const withTimeout = (p, ms = 8000) =>
   Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
+const ONLINE_MS = 150000;
+function presenceHtml(p) {
+  const iso = p && p.lastSeen;
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (!t || isNaN(t)) return '';
+  if (Date.now() - t < ONLINE_MS) return `<span class="presence on"><span class="dot"></span>نشط الآن</span>`;
+  return `<span class="presence">كان نشط ${timeAgo(iso)}</span>`;
+}
+
+let presenceTimer = null;
+function startPresence() {
+  const beat = () => {
+    try {
+      DB.touchPresence().catch(() => {});
+    } catch (e) {}
+  };
+  beat();
+  if (presenceTimer) clearInterval(presenceTimer);
+  presenceTimer = setInterval(beat, 60000);
+  if (!window.__presenceBound) {
+    window.__presenceBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) beat();
+    });
+    window.addEventListener('focus', beat);
+  }
+}
+
 function timeAgo(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'دلوقتي';
@@ -588,7 +617,7 @@ function personCard(p, user) {
       ${avatarHtml(p.name, p.avatar)}
       <div class="grow">
         <div class="name">${esc(p.name)}</div>
-        <div class="sub">${esc(p.year)} · ${esc(reason.label)}</div>
+        <div class="sub">${esc(p.year)} · ${esc(reason.label)} ${presenceHtml(p)}</div>
         <div class="row" style="gap:8px;margin-top:6px">
           <span class="match">${svg('sparkle')} <span class="num">${p.compat}%</span> توافق</span>
           <span class="near">${svg('pin')} ${esc(p.near)}</span>
@@ -1356,7 +1385,7 @@ async function viewMessages() {
                   (c) => `<a class="list-row" href="#/chat/${c.id}">
                     ${avatarHtml(c.user.name, c.user.avatar, 'sm')}
                     <div class="grow">
-                      <div style="font-weight:600">${esc(c.user.name)}</div>
+                      <div style="font-weight:600">${esc(c.user.name)} ${presenceHtml(c.user)}</div>
                       <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage || 'ابدأ الكلام')}</div>
                     </div>
                     ${c.unread ? `<span class="chat-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
@@ -1683,7 +1712,7 @@ async function viewChat(user, match) {
       <div class="chat-head">
         <a class="btn-icon" href="#/messages">${svg('back')}</a>
         ${avatarHtml(other.name, other.avatar, 'sm')}
-        <div class="grow"><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
+        <div class="grow"><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')} ${presenceHtml(other)}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
         <button type="button" class="btn-icon" id="chat-more" aria-label="خيارات">⋯</button>
       </div>
       ${offlineBar()}
@@ -2631,6 +2660,10 @@ async function render() {
     clearInterval(poll);
     poll = null;
   }
+  if (presenceTimer) {
+    clearInterval(presenceTimer);
+    presenceTimer = null;
+  }
   if (pollTab) {
     clearInterval(pollTab);
     pollTab = null;
@@ -2647,6 +2680,8 @@ async function render() {
   } catch (e) {
     console.error(e);
   }
+
+  if (user && user.status === 'approved') startPresence();
 
   if (user && user.status && user.status !== 'approved') {
     app.innerHTML = accountStateHtml(user);
