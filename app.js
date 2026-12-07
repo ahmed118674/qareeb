@@ -3,7 +3,29 @@ import { DB } from './db.js';
 
 const app = document.getElementById('app');
 let poll = null;
+let pollTab = null;
 let chatCh = null;
+
+// رقم الرسايل اللي لسه متقريتش على تاب "رسايل"
+async function paintTabBadges() {
+  try {
+    const b = (await DB.badges()) || {};
+    const n = b.unread || 0;
+    app.querySelectorAll('.tabbar a[href="#/messages"]').forEach((a) => {
+      let el = a.querySelector('.badge');
+      if (!n) {
+        if (el) el.remove();
+        return;
+      }
+      if (!el) {
+        el = document.createElement('i');
+        el.className = 'badge';
+        a.appendChild(el);
+      }
+      el.textContent = n > 99 ? '99+' : String(n);
+    });
+  } catch (e) {}
+}
 
 /* ============================ أدوات صغيرة ============================ */
 
@@ -101,7 +123,7 @@ function tabbar(active, badges = {}) {
       .map(
         (t) => `<a href="${t.href}" class="${active === t.id ? 'on' : ''}">${svg(t.icon)}${
           t.id === 'connections' && badges.waves ? '<i class="dot"></i>' : ''
-        }<span>${t.label}</span></a>`
+        }${t.id === 'messages' && badges.unread ? `<i class="badge">${badges.unread > 99 ? '99+' : badges.unread}</i>` : ''}<span>${t.label}</span></a>`
       )
       .join('')}
   </nav>`;
@@ -637,7 +659,7 @@ async function viewMessages() {
         const slot = app.querySelector('#slot');
         try {
           const chats = await withTimeout(DB.listChats());
-          slot.innerHTML = chats.length
+          const html = chats.length
             ? `<div class="list">${chats
                 .map(
                   (c) => `<a class="list-row" href="#/chat/${c.id}">
@@ -646,6 +668,7 @@ async function viewMessages() {
                       <div style="font-weight:600">${esc(c.user.name)}</div>
                       <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.lastMessage || 'ابدأ الكلام')}</div>
                     </div>
+                    ${c.unread ? `<span class="chat-badge">${c.unread > 99 ? '99+' : c.unread}</span>` : ''}
                     <span class="muted">${timeAgo(c.lastAt)}</span>
                   </a>`
                 )
@@ -657,6 +680,12 @@ async function viewMessages() {
                 cta: 'شوف ناس حواليك',
                 href: '#/discover',
               });
+          // بنغيّر القايمة بس لو حاجة اتغيرت فعلاً
+          if (slot.dataset.html !== html) {
+            slot.dataset.html = html;
+            slot.innerHTML = html;
+          }
+          paintTabBadges();
         } catch (ex) {
           console.error(ex);
           slot.innerHTML = errorState('مش قادرين نحمّل البيانات دلوقتي. اتأكد من النت وجرب تاني.');
@@ -665,8 +694,10 @@ async function viewMessages() {
         }
       };
       load();
-    },
-  };
+      poll = setInterval(() => {
+        if (!document.hidden) load();
+      }, 8000);
+    },  };
 }
 
 /* ---------- شات ---------- */
@@ -704,7 +735,7 @@ function showReactPicker(bubbleEl) {
   const w = p.offsetWidth;
   const h = p.offsetHeight;
   let top = r.top - h - 8;
-  if (top < 8) top = r.bottom + 8;
+  if (top < 72) top = Math.min(r.bottom + 8, window.innerHeight - h - 8);
   let left = r.left + r.width / 2 - w / 2;
   left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
   p.style.top = Math.round(top) + 'px';
@@ -1430,6 +1461,10 @@ async function render() {
     clearInterval(poll);
     poll = null;
   }
+  if (pollTab) {
+    clearInterval(pollTab);
+    pollTab = null;
+  }
   if (chatCh) {
     DB.closeChatChannel(chatCh);
     chatCh = null;
@@ -1455,6 +1490,12 @@ async function render() {
   const out = await route.view(user, match);
   app.innerHTML = out.html;
   if (out.mount) out.mount();
+  paintTabBadges();
+  if (!/^#\/chat\//.test(hash) && !/^#\/messages$/.test(hash)) {
+    pollTab = setInterval(() => {
+      if (!document.hidden) paintTabBadges();
+    }, 12000);
+  }
 }
 
 window.addEventListener('hashchange', render);

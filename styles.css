@@ -354,3 +354,16 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .react-picker[hidden] { display: none; }
 .react-picker button { font-size: 19px; line-height: 1; padding: 4px 6px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; }
 .react-picker button:hover { background: var(--primary-light); }
+
+/* ---------- عدّاد الرسايل اللي متقريتش ---------- */
+.tabbar .badge {
+  position: absolute; margin-inline-start: 10px; margin-top: -4px;
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.chat-badge {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: 11px; font-weight: 700; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}

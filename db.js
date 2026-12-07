@@ -207,6 +207,7 @@ const localApi = {
         return {
           id: w.id, user: byId(w.fromId === me.id ? w.toId : w.fromId),
           lastMessage: last ? last.text : '', lastAt: last ? last.createdAt : w.createdAt,
+          unread: msgs.filter((m) => m.fromId !== me.id && !m.seen).length,
         };
       })
       .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
@@ -297,7 +298,9 @@ const localApi = {
   async badges() {
     const s = state();
     const id = sessionId();
-    return { waves: s.waves.filter((w) => w.toId === id && w.status === 'pending').length };
+    const mine = s.waves.filter((w) => w.status === 'accepted' && (w.fromId === id || w.toId === id)).map((w) => w.id);
+    const unread = s.messages.filter((m) => mine.indexOf(m.waveId) >= 0 && m.fromId !== id && !m.seen).length;
+    return { waves: s.waves.filter((w) => w.toId === id && w.status === 'pending').length, unread };
   },
 };
 
@@ -451,10 +454,17 @@ const supabaseApi = {
   async listChats() {
     const { connected } = await this.listConnections();
     const chats = [];
+    const me = await myProfile();
+    // عدد الرسايل اللي لسه متقريتش في كل شات
+    const { data: unseen } = await client.from('messages').select('wave_id').eq('seen', false).neq('from_id', me.id);
+    const counts = {};
+    (unseen || []).forEach((m) => {
+      counts[m.wave_id] = (counts[m.wave_id] || 0) + 1;
+    });
     for (const w of connected) {
       const { data: msgs } = await client.from('messages').select('text,created_at').eq('wave_id', w.id).order('created_at', { ascending: false }).limit(1);
       const last = msgs && msgs[0];
-      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt: last ? last.created_at : w.createdAt });
+      chats.push({ id: w.id, user: w.user, lastMessage: last ? last.text : '', lastAt: last ? last.created_at : w.createdAt, unread: counts[w.id] || 0 });
     }
     return chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
@@ -566,7 +576,8 @@ const supabaseApi = {
   async badges() {
     const me = await myProfile();
     const { count } = await client.from('waves').select('id', { count: 'exact', head: true }).eq('to_id', me.id).eq('status', 'pending');
-    return { waves: count || 0 };
+    const { data: unseen } = await client.from('messages').select('wave_id').eq('seen', false).neq('from_id', me.id);
+    return { waves: count || 0, unread: (unseen || []).length };
   },
 };
 
