@@ -7,6 +7,7 @@ let pollTab = null;
 let chatCh = null;
 let chatsCache = null;
 let connCache = null;
+let chatCache = { id: null, html: null };
 
 // رقم الرسايل اللي لسه متقريتش على تاب "رسايل"
 async function paintTabBadges() {
@@ -1966,9 +1967,12 @@ async function render() {
     else return go('#/onboarding/1');
   }
 
-  if (/^#\/chat\//.test(hash)) app.innerHTML = chatSkeleton();
+  const chatId = /^#\/chat\//.test(hash) ? hash.replace(/^#\/chat\//, '').split('?')[0] : null;
+  if (chatId) app.innerHTML = chatCache.id === chatId && chatCache.html ? chatCache.html : chatSkeleton();
   const out = await route.view(user, match);
-  app.innerHTML = out.html;
+  const sameAsCache = !!(chatId && chatCache.id === chatId && chatCache.html === out.html);
+  if (chatId && out.html) chatCache = { id: chatId, html: out.html };
+  if (!sameAsCache) app.innerHTML = out.html;
   if (out.mount) out.mount();
   paintTabBadges();
   if (!/^#\/chat\//.test(hash) && !/^#\/messages$/.test(hash)) {
