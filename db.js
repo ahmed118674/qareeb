@@ -585,7 +585,8 @@ const supabaseApi = {
 
   async removeAvatar() {
     const me = await myProfile();
-    await client.storage.from('avatars').remove([me.id + '/avatar.jpg']);
+    const { error: e0 } = await client.storage.from('avatars').remove([me.id + '/avatar.jpg']);
+    if (e0) throw e0;
     const { error } = await client.from('profiles').update({ avatar_url: null }).eq('id', me.id);
     if (error) throw error;
     cachedProfile = Object.assign({}, me, { avatar_url: null });

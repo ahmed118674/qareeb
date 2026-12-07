@@ -225,13 +225,10 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .person-actions { display: flex; gap: var(--s2); margin-top: var(--s3); }
 
 /* ---------- الحالات ---------- */
-.skeleton {
   background: linear-gradient(90deg, var(--border) 25%, var(--bg) 37%, var(--border) 63%);
   background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: var(--r-s);
 }
 @keyframes shimmer { 0% { background-position: 100% 0 } 100% { background-position: 0 0 } }
-.sk-card { height: 132px; border-radius: var(--r-card); }
-.sk-row { height: 71px; border-radius: 12px; }
 .sk-line { height: 12px; border-radius: 6px; }
 
 .empty { text-align: center; padding: var(--s8) var(--s4); }

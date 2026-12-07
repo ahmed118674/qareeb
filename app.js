@@ -1109,8 +1109,12 @@ async function viewChat(user, match) {
     mount() {
       const list = app.querySelector('#msgs');
       // بنحدّث الكاش من الشاشة نفسها، فأي رسالة جديدة بتظهر فورًا في الزيارة الجاية
+      let syncTimer = null;
       const syncChat = () => {
-        chatCache = { id: match[1], html: app.innerHTML };
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => {
+          chatCache = { id: match[1], html: app.innerHTML };
+        }, 500);
       };
       try {
         new MutationObserver(syncChat).observe(list, { childList: true, subtree: true });
