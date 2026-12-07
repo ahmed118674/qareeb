@@ -413,3 +413,5 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .sheet-row.danger { color: #DC2626; border-color: #FCA5A5; }
 .bubble.deleted { font-style: italic; color: var(--text-2); background: transparent; border-style: dashed; }
 .bubble.me.deleted { color: rgba(255, 255, 255, .9); background: rgba(99, 91, 255, .55); border-color: transparent; }
+
+.avatar.has-photo .avatar-ini { display: none; }

@@ -69,7 +69,7 @@ const initial = (n) => String(n || '؟').trim()[0] || '؟';
 // الأفاتار: صورة لو موجودة، وإلا دايرة الحرف
 const avatarHtml = (name, url, cls = '') =>
   url
-    ? `<div class="avatar ${cls} has-photo"><img src="${esc(url)}" alt="" loading="lazy" /></div>`
+    ? `<div class="avatar ${cls} has-photo"><span class="avatar-ini">${esc(initial(name))}</span><img src="${esc(url)}" alt="" loading="lazy" onerror="this.remove();this.parentNode.classList.remove('has-photo')" /></div>`
     : `<div class="avatar ${cls}">${esc(initial(name))}</div>`;
 
 // بنصغّر الصورة في المتصفح قبل الرفع، عشان صورة موبايل ١٢ ميجا متبقاش صفحة بطيئة
@@ -100,10 +100,18 @@ const withTimeout = (p, ms = 8000) =>
 function timeAgo(iso) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
   if (s < 60) return 'دلوقتي';
-  if (s < 3600) return `من ${Math.floor(s / 60)} دقيقة`;
-  if (s < 86400) return `من ${Math.floor(s / 3600)} ساعة`;
+  if (s < 3600) {
+    const m = Math.floor(s / 60);
+    return m === 1 ? 'من دقيقة' : m === 2 ? 'من دقيقتين' : `من ${m} دقايق`;
+  }
+  if (s < 86400) {
+    const h = Math.floor(s / 3600);
+    return h === 1 ? 'من ساعة' : h === 2 ? 'من ساعتين' : `من ${h} ساعات`;
+  }
   const d = Math.floor(s / 86400);
-  return d === 1 ? 'امبارح' : `من ${d} أيام`;
+  if (d === 1) return 'امبارح';
+  if (d === 2) return 'من يومين';
+  return d <= 10 ? `من ${d} أيام` : `من ${d} يوم`;
 }
 // رسايل سوبابيز بتيجي بالإنجليزي. بنحوّلها لعربي عشان مفيش حد يشوف إنجليزي في التطبيق.
 function authErr(ex, fallback) {
