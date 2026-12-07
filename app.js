@@ -213,7 +213,7 @@ function emptyState({ icon = 'users', title, text, cta, href }) {
 }
 
 const chatSkeleton = () =>
-  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div class="grow"><div class="name"></div><div class="sub"></div></div></div><div class="msgs"></div><div class="composer"><input placeholder="اكتب رسالة…" autocomplete="off" /><button type="button" aria-label="ابعت">${svg('send')}</button></div></div>`;
+  `<div class="screen chat"><div class="chat-head"><a class="btn-icon" href="#/messages">${svg('back')}</a><div class="avatar sm"></div><div class="grow"><div class="name"></div><div class="sub"></div></div></div><div class="msgs"></div><div class="composer"><textarea rows="1" placeholder="اكتب رسالة…" autocomplete="off"></textarea><button type="button" aria-label="ابعت">${svg('send')}</button></div></div>`;
 
 // مفيش كروت تحميل نابضة خلاص: الشاشة بتتعرض فاضية والمحتوى بيملا مكانه
 const skeletons = () => '';
@@ -1102,7 +1102,7 @@ async function viewChat(user, match) {
       <div class="msgs" id="msgs">${paint(chat.messages)}</div>
       <p class="error-text" id="send-err" style="margin:0 16px 6px"></p>
       <form class="composer" id="c">
-        <input id="m" placeholder="اكتب رسالة…" autocomplete="off" />
+        <textarea id="m" rows="1" placeholder="اكتب رسالة…" autocomplete="off"></textarea>
         <button type="submit" aria-label="ابعت">${svg('send')}</button>
       </form>
     </div>`,
@@ -1116,6 +1116,20 @@ async function viewChat(user, match) {
         new MutationObserver(syncChat).observe(list, { childList: true, subtree: true });
       } catch (e) {}
       const input = app.querySelector('#m');
+      // مربع الكتابة بيكبر مع النص لحد ٣ سطور وبعدها بيسكرول جوه نفسه
+      const autoGrow = () => {
+        input.style.height = 'auto';
+        input.style.height = Math.min(input.scrollHeight, 132) + 'px';
+      };
+      input.addEventListener('input', autoGrow);
+      autoGrow();
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          const f = app.querySelector('#c');
+          if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+      });
       const typingEl = app.querySelector('#typing');
       const me = user.id;
       const chatMore = app.querySelector('#chat-more');
@@ -1465,6 +1479,7 @@ async function viewChat(user, match) {
         try {
           const sent = await DB.sendMessage(chat.id, text);
           input.value = '';
+          autoGrow();
           const msg = sent || { id: 'local-' + Date.now(), text, mine: true, createdAt: new Date().toISOString(), seen: false };
           apply(shown.concat([msg]));
           scrollDown();
