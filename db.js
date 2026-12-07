@@ -213,6 +213,20 @@ const localApi = {
       .sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
 
+  async blocks() {
+    return [];
+  },
+
+  async block() {},
+
+  async unblock() {},
+
+  async listBlocked() {
+    return [];
+  },
+
+  async report() {},
+
   async sendWave(toId) {
     const s = state();
     const me = meOf(s);
@@ -445,8 +459,10 @@ const supabaseApi = {
       .from('profiles').select('id,name,year,reason,interests,faculty')
       .eq('faculty', me.faculty).eq('reason', me.reason).eq('visible', true).neq('id', me.id);
     if (error) throw error;
+    const blocked = await this.blocks();
     const { data: waves } = await client.from('waves').select('id,from_id,to_id,status').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
     return (people || [])
+      .filter((u) => blocked.indexOf(u.id) < 0)
       .map((u) => {
         const w = (waves || []).find((x) => (x.from_id === me.id && x.to_id === u.id) || (x.from_id === u.id && x.to_id === me.id));
         let link = 'none';
@@ -466,10 +482,13 @@ const supabaseApi = {
     const ids = [...new Set((waves || []).flatMap((w) => [w.from_id, w.to_id]))];
     const { data: people } = await client.from('profiles').select('id,name,year,reason,interests').in('id', ids);
     const byId = (id) => (people || []).find((p) => p.id === id) || { name: '؟' };
+    const blocked = await this.blocks();
+    const otherOf = (w) => (w.from_id === me.id ? w.to_id : w.from_id);
+    const keep = (w) => blocked.indexOf(otherOf(w)) < 0;
     return {
-      incoming: (waves || []).filter((w) => w.to_id === me.id && w.status === 'pending').map((w) => ({ id: w.id, user: byId(w.from_id), createdAt: w.created_at })),
-      outgoing: (waves || []).filter((w) => w.from_id === me.id && w.status === 'pending').map((w) => ({ id: w.id, user: byId(w.to_id), createdAt: w.created_at })),
-      connected: (waves || []).filter((w) => w.status === 'accepted').map((w) => ({ id: w.id, user: byId(w.from_id === me.id ? w.to_id : w.from_id), createdAt: w.created_at })),
+      incoming: (waves || []).filter((w) => w.to_id === me.id && w.status === 'pending' && keep(w)).map((w) => ({ id: w.id, user: byId(w.from_id), createdAt: w.created_at })),
+      outgoing: (waves || []).filter((w) => w.from_id === me.id && w.status === 'pending' && keep(w)).map((w) => ({ id: w.id, user: byId(w.to_id), createdAt: w.created_at })),
+      connected: (waves || []).filter((w) => w.status === 'accepted' && keep(w)).map((w) => ({ id: w.id, user: byId(otherOf(w)), createdAt: w.created_at })),
     };
   },
 
@@ -499,6 +518,48 @@ const supabaseApi = {
     return chats.sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
   },
 
+  // اللي حظرتهم أو اللي حظروني — بيختفوا من كل القوايم
+  async blocks() {
+    const me = await myProfile();
+    const { data } = await client.from('blocks').select('blocker_id,blocked_id');
+    const ids = [];
+    (data || []).forEach((b) => {
+      if (b.blocker_id === me.id) ids.push(b.blocked_id);
+      else ids.push(b.blocker_id);
+    });
+    return ids;
+  },
+
+  async block(userId) {
+    const me = await myProfile();
+    const { error } = await client.from('blocks').insert({ blocker_id: me.id, blocked_id: userId });
+    if (error && !/duplicate|unique/i.test(String(error.message))) throw error;
+    const { data: ws } = await client.from('waves').select('id').or(`from_id.eq.${me.id},to_id.eq.${me.id}`);
+    const ids = (ws || []).map((w) => w.id);
+    if (ids.length) await client.from('messages').update({ seen: true }).in('wave_id', ids).eq('from_id', userId).eq('seen', false);
+  },
+
+  async unblock(userId) {
+    const me = await myProfile();
+    const { error } = await client.from('blocks').delete().eq('blocker_id', me.id).eq('blocked_id', userId);
+    if (error) throw error;
+  },
+
+  async listBlocked() {
+    const me = await myProfile();
+    const { data } = await client.from('blocks').select('blocked_id').eq('blocker_id', me.id);
+    const ids = (data || []).map((r) => r.blocked_id);
+    if (!ids.length) return [];
+    const { data: ppl } = await client.from('profiles').select('id,name,year').in('id', ids);
+    return ppl || [];
+  },
+
+  async report(userId, reason, note) {
+    const me = await myProfile();
+    const { error } = await client.from('reports').insert({ reporter_id: me.id, reported_id: userId, reason, note: note || null });
+    if (error) throw error;
+  },
+
   async sendWave(toId) {
     const me = await myProfile();
     const { data, error } = await client
@@ -518,6 +579,8 @@ const supabaseApi = {
     if (error || !w || w.status !== 'accepted') return null;
     if (w.from_id !== me.id && w.to_id !== me.id) return null;
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
+    const blocked = await this.blocks();
+    if (blocked.indexOf(otherId) >= 0) return null;
     const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
     const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen,deleted_at').eq('wave_id', waveId).order('created_at');
     const { data: hiddenRows } = await client.from('message_hides').select('message_id');

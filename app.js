@@ -521,6 +521,7 @@ function personCard(p, user) {
           <span class="near">${svg('pin')} ${esc(p.near)}</span>
         </div>
       </div>
+      <button type="button" class="btn-icon person-more" data-more-user="${esc(p.id)}" data-name="${esc(p.name)}" aria-label="خيارات">⋯</button>
     </div>
     <div class="chips" style="margin-top:12px">
       ${(p.interests || []).slice(0, 4).map((i) => `<span class="chip soft">${esc(i)}</span>`).join('')}
@@ -582,6 +583,9 @@ async function viewDiscover(user) {
                 cta: 'غيّر سببك',
                 href: '#/profile',
               });
+          slot.querySelectorAll('[data-more-user]').forEach((btn) =>
+            btn.addEventListener('click', () => openMore(btn.getAttribute('data-more-user'), btn.getAttribute('data-name')))
+          );
           slot.querySelectorAll('[data-wave]').forEach((btn) =>
             btn.addEventListener('click', async () => {
               btn.disabled = true;
@@ -881,6 +885,127 @@ function chatSheet() {
   return s;
 }
 
+// ---------- الحظر والإبلاغ ----------
+const REPORT_REASONS = ['مضايقة', 'محتوى غير لائق', 'حساب مزيف', 'حاجة تانية'];
+
+function moreSheet() {
+  let s = document.getElementById('more-sheet');
+  if (s) return s;
+  s = document.createElement('div');
+  s.id = 'more-sheet';
+  s.className = 'msg-sheet';
+  s.hidden = true;
+  s.innerHTML = `<div class="sheet-card">
+    <button type="button" class="sheet-row danger" data-act="block">حظر الشخص</button>
+    <button type="button" class="sheet-row" data-act="report">إبلاغ</button>
+    <button type="button" class="sheet-row" data-act="cancel">إلغاء</button>
+  </div>`;
+  document.body.appendChild(s);
+  s.addEventListener('click', (e) => {
+    const act = e.target.closest('button[data-act]');
+    if (!act) {
+      if (e.target === s) s.hidden = true;
+      return;
+    }
+    const kind = act.getAttribute('data-act');
+    const id = s.dataset.user;
+    s.hidden = true;
+    if (!id) return;
+    if (kind === 'block') doBlock(id);
+    if (kind === 'report') {
+      const rs = reportSheet();
+      rs.dataset.user = id;
+      const title = rs.querySelector('#report-title');
+      if (title) title.textContent = 'إبلاغ عن ' + (s.dataset.name || 'الشخص ده');
+      rs.hidden = false;
+    }
+  });
+  return s;
+}
+
+function reportSheet() {
+  let s = document.getElementById('report-sheet');
+  if (s) return s;
+  s = document.createElement('div');
+  s.id = 'report-sheet';
+  s.className = 'msg-sheet';
+  s.hidden = true;
+  s.innerHTML = `<div class="sheet-card" style="padding:14px">
+    <p id="report-title" style="margin:0 0 10px;font-weight:700">إبلاغ</p>
+    <div class="chips">${REPORT_REASONS.map((r) => `<button type="button" class="chip" data-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+    <div class="field" style="margin-top:12px"><label>ملاحظة (اختياري)</label><input id="report-note" maxlength="300" placeholder="اكتب اللي حصل" /></div>
+    <p class="error-text" id="report-err" style="margin:6px 0"></p>
+    <button type="button" class="btn btn-primary" id="report-send" style="width:100%">ابعت الإبلاغ</button>
+  </div>`;
+  document.body.appendChild(s);
+  s.addEventListener('click', (e) => {
+    if (e.target === s) s.hidden = true;
+  });
+  s.querySelectorAll('[data-reason]').forEach((b) =>
+    b.addEventListener('click', () => {
+      s.querySelectorAll('[data-reason]').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      s.dataset.reason = b.getAttribute('data-reason');
+    })
+  );
+  s.querySelector('#report-send').addEventListener('click', async () => {
+    const err = s.querySelector('#report-err');
+    const btn = s.querySelector('#report-send');
+    err.textContent = '';
+    const reason = s.dataset.reason;
+    if (!reason) return (err.textContent = 'اختار سبب الإبلاغ الأول');
+    btn.disabled = true;
+    try {
+      await DB.report(s.dataset.user, reason, s.querySelector('#report-note').value.trim());
+      s.hidden = true;
+      s.dataset.reason = '';
+      s.querySelector('#report-note').value = '';
+      s.querySelectorAll('[data-reason]').forEach((x) => x.classList.remove('on'));
+      toast('وصلنا الإبلاغ. شكراً.');
+    } catch (e) {
+      err.textContent = 'الإبلاغ مابعتش. جرب تاني.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  return s;
+}
+
+// رسالة قصيرة تحت الشاشة
+function toast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.className = 'toast';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(t.dataset.timer);
+  t.dataset.timer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+function openMore(userId, name) {
+  if (!userId) return;
+  const s = moreSheet();
+  s.dataset.user = userId;
+  s.dataset.name = name || '';
+  s.hidden = false;
+}
+
+// الحظر: بيختفي من كل حاجة عندي وعنده. الرجوع من حسابي.
+async function doBlock(userId) {
+  try {
+    await DB.block(userId);
+    toast('اتحظر. تقدر ترجعه من حسابي.');
+    if (/^#\/chat\//.test(location.hash)) go('#/messages');
+    else render();
+  } catch (e) {
+    toast('الحظر ماحصلش. جرب تاني.');
+  }
+}
+
 function showReactPicker(bubbleEl) {
   const p = reactPicker();
   p.dataset.msg = bubbleEl.getAttribute('data-id') || '';
@@ -921,7 +1046,8 @@ async function viewChat(user, match) {
       <div class="chat-head">
         <a class="btn-icon" href="#/messages">${svg('back')}</a>
         <div class="avatar sm">${esc(initial(other.name))}</div>
-        <div><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
+        <div class="grow"><div class="name">${esc(other.name)}</div><div class="sub">${esc(other.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
+        <button type="button" class="btn-icon" id="chat-more" aria-label="خيارات">⋯</button>
       </div>
       ${offlineBar()}
       <div class="msgs" id="msgs">${paint(chat.messages)}</div>
@@ -936,6 +1062,8 @@ async function viewChat(user, match) {
       const input = app.querySelector('#m');
       const typingEl = app.querySelector('#typing');
       const me = user.id;
+      const chatMore = app.querySelector('#chat-more');
+      if (chatMore) chatMore.addEventListener('click', () => openMore(chat.user && chat.user.id, (chat.user || {}).name));
       let shown = chat.messages.slice();
       let busy = false;
       let hideTimer = null;
@@ -1367,6 +1495,9 @@ async function viewProfile(user) {
         </div>
       </div>
 
+      <div class="section-title"><h3>المحظورين</h3></div>
+      <div class="list" id="blocked-slot"><div class="list-row"><div class="grow"><div class="muted">بتتحمّل…</div></div></div></div>
+
       <div class="section-title"><h3>تعديل</h3></div>
       <form class="form" id="f">
         <div class="field"><label>الاسم</label><input id="name" value="${esc(user.name)}" /></div>
@@ -1389,6 +1520,38 @@ async function viewProfile(user) {
       let reason = user.reason;
       let interests = [...(user.interests || [])];
       bindMoreChips(app);
+      (async () => {
+        const slot = app.querySelector('#blocked-slot');
+        if (!slot) return;
+        try {
+          const list = await DB.listBlocked();
+          if (!list.length) {
+            slot.innerHTML = `<div class="list-row"><div class="grow"><div class="muted">مفيش حد محظور.</div></div></div>`;
+            return;
+          }
+          slot.innerHTML = list
+            .map(
+              (p) => `<div class="list-row"><div class="avatar sm">${esc(initial(p.name))}</div>
+              <div class="grow"><div style="font-weight:600">${esc(p.name)}</div><div class="muted">${esc(p.year || '')}</div></div>
+              <button class="btn btn-secondary btn-sm" data-unblock="${esc(p.id)}">إلغاء الحظر</button></div>`
+            )
+            .join('');
+          slot.querySelectorAll('[data-unblock]').forEach((b) =>
+            b.addEventListener('click', async () => {
+              b.disabled = true;
+              try {
+                await DB.unblock(b.getAttribute('data-unblock'));
+                render();
+              } catch (e) {
+                b.disabled = false;
+                showErr(slot, 'مش قادرين نلغي الحظر. جرب تاني.');
+              }
+            })
+          );
+        } catch (e) {
+          slot.innerHTML = '';
+        }
+      })();
       app.querySelectorAll('[data-year]').forEach((b) =>
         b.addEventListener('click', () => {
           year = b.getAttribute('data-year');
