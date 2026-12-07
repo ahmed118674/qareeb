@@ -234,76 +234,6 @@ const localApi = {
 
   async report() {},
 
-  // الاستوري: صورة بتختفي لوحدها بعد ٢٤ ساعة
-  async uploadStory(blob, caption) {
-    const me = await myProfile();
-    const path = me.id + '/' + Date.now() + '.jpg';
-    const { error } = await client.storage.from('stories').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
-    if (error) throw error;
-    const { data } = client.storage.from('stories').getPublicUrl(path);
-    const { data: row, error: e2 } = await client
-      .from('stories')
-      .insert({ user_id: me.id, media_url: data.publicUrl, caption: String(caption || '').trim().slice(0, 120) || null })
-      .select('id')
-      .single();
-    if (e2) throw e2;
-    return row.id;
-  },
-
-  // بترجع استوري واحدة لكل حد (الأحدث)، أنا الأول وبعدين اللي متوصل بيهم
-  async listStories() {
-    const me = await myProfile();
-    const { data, error } = await client
-      .from('stories')
-      .select('id,user_id,media_url,caption,created_at,expires_at')
-      .gt('expires_at', new Date().toISOString())
-      .order('created_at', { ascending: false });
-    if (error) throw error;
-    const { data: hides } = await client.from('story_hides').select('story_id');
-    const hidden = new Set((hides || []).map((h) => h.story_id));
-    const rows = (data || []).filter((s) => !hidden.has(s.id));
-    const ids = [...new Set(rows.map((s) => s.user_id))];
-    const { data: people } = ids.length
-      ? await client.from('profiles').select('id,name,avatar_url').in('id', ids)
-      : { data: [] };
-    const byId = {};
-    (people || []).forEach((p) => { byId[p.id] = p; });
-    const seen = new Set();
-    const out = [];
-    for (const s of rows) {
-      if (seen.has(s.user_id)) continue;
-      seen.add(s.user_id);
-      const p = byId[s.user_id] || { id: s.user_id, name: '؟', avatar_url: '' };
-      out.push({
-        id: s.id,
-        mine: s.user_id === me.id,
-        url: s.media_url,
-        caption: s.caption || '',
-        createdAt: s.created_at,
-        user: { id: p.id, name: p.name, avatar: p.avatar_url || '' },
-      });
-    }
-    return out.sort((a, b) => (a.mine ? -1 : b.mine ? 1 : 0));
-  },
-
-  async deleteStory(story) {
-    const me = await myProfile();
-    const marker = '/object/public/stories/';
-    const i = String(story && story.url || '').indexOf(marker);
-    if (i >= 0) {
-      const path = decodeURIComponent(story.url.slice(i + marker.length).split('?')[0]);
-      await client.storage.from('stories').remove([path]);
-    }
-    const { error } = await client.from('stories').delete().eq('id', story.id).eq('user_id', me.id);
-    if (error) throw error;
-  },
-
-  async hideStory(storyId) {
-    const me = await myProfile();
-    const { error } = await client.from('story_hides').insert({ story_id: storyId, user_id: me.id });
-    if (error && error.code !== '23505') throw error;
-  },
-
   async sendWave(toId) {
     const s = state();
     const me = meOf(s);
@@ -551,6 +481,76 @@ const supabaseApi = {
     if (error) throw error;
     cachedProfile = Object.assign({}, p, clean);
     cachedProfileId = p.id;
+  },
+
+  // الاستوري: صورة بتختفي لوحدها بعد ٢٤ ساعة
+  async uploadStory(blob, caption) {
+    const me = await myProfile();
+    const path = me.id + '/' + Date.now() + '.jpg';
+    const { error } = await client.storage.from('stories').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '3600' });
+    if (error) throw error;
+    const { data } = client.storage.from('stories').getPublicUrl(path);
+    const { data: row, error: e2 } = await client
+      .from('stories')
+      .insert({ user_id: me.id, media_url: data.publicUrl, caption: String(caption || '').trim().slice(0, 120) || null })
+      .select('id')
+      .single();
+    if (e2) throw e2;
+    return row.id;
+  },
+
+  // بترجع استوري واحدة لكل حد (الأحدث)، أنا الأول وبعدين اللي متوصل بيهم
+  async listStories() {
+    const me = await myProfile();
+    const { data, error } = await client
+      .from('stories')
+      .select('id,user_id,media_url,caption,created_at,expires_at')
+      .gt('expires_at', new Date().toISOString())
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    const { data: hides } = await client.from('story_hides').select('story_id');
+    const hidden = new Set((hides || []).map((h) => h.story_id));
+    const rows = (data || []).filter((s) => !hidden.has(s.id));
+    const ids = [...new Set(rows.map((s) => s.user_id))];
+    const { data: people } = ids.length
+      ? await client.from('profiles').select('id,name,avatar_url').in('id', ids)
+      : { data: [] };
+    const byId = {};
+    (people || []).forEach((p) => { byId[p.id] = p; });
+    const seen = new Set();
+    const out = [];
+    for (const s of rows) {
+      if (seen.has(s.user_id)) continue;
+      seen.add(s.user_id);
+      const p = byId[s.user_id] || { id: s.user_id, name: '؟', avatar_url: '' };
+      out.push({
+        id: s.id,
+        mine: s.user_id === me.id,
+        url: s.media_url,
+        caption: s.caption || '',
+        createdAt: s.created_at,
+        user: { id: p.id, name: p.name, avatar: p.avatar_url || '' },
+      });
+    }
+    return out.sort((a, b) => (a.mine ? -1 : b.mine ? 1 : 0));
+  },
+
+  async deleteStory(story) {
+    const me = await myProfile();
+    const marker = '/object/public/stories/';
+    const i = String(story && story.url || '').indexOf(marker);
+    if (i >= 0) {
+      const path = decodeURIComponent(story.url.slice(i + marker.length).split('?')[0]);
+      await client.storage.from('stories').remove([path]);
+    }
+    const { error } = await client.from('stories').delete().eq('id', story.id).eq('user_id', me.id);
+    if (error) throw error;
+  },
+
+  async hideStory(storyId) {
+    const me = await myProfile();
+    const { error } = await client.from('story_hides').insert({ story_id: storyId, user_id: me.id });
+    if (error && error.code !== '23505') throw error;
   },
 
   async listDiscover() {
