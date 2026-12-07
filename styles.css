@@ -330,3 +330,7 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .bubble .tick { margin-inline-start: 6px; font-size: 10.5px; }
 .bubble.me .tick { color: rgba(255, 255, 255, .7); }
 .bubble.me .tick[data-tick="1"] { color: #fff; font-weight: 700; }
+
+/* تنبيه الإشعارات جوه الشات */
+.push-nudge { display: flex; align-items: center; gap: 8px; margin: 0 16px 8px; padding: 10px 12px; border-radius: 12px; background: var(--primary-light, #f1f0ff); font-size: 13px; }
+.push-nudge span { flex: 1; }

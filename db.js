@@ -252,6 +252,14 @@ const localApi = {
     return { id: m.id, text: m.text, mine: true, createdAt: m.createdAt, seen: false };
   },
 
+  async sessionToken() {
+    return null;
+  },
+
+  async savePushSub() {
+    throw new Error('الإشعارات على النسخة الحقيقية بس');
+  },
+
   async markSeen(waveId) {
     const s = state();
     const me = meOf(s);
@@ -436,8 +444,10 @@ const supabaseApi = {
 
   async sendWave(toId) {
     const me = await myProfile();
-    const { error } = await client.from('waves').insert({ from_id: me.id, to_id: toId, status: 'pending' });
+    const { data, error } = await client
+      .from('waves').insert({ from_id: me.id, to_id: toId, status: 'pending' }).select('id').single();
     if (error) throw error;
+    return data.id;
   },
 
   async respondWave(waveId, accept) {
@@ -502,6 +512,16 @@ const supabaseApi = {
     try {
       if (ch && client && client.removeChannel) client.removeChannel(ch);
     } catch (e) {}
+  },
+
+  async sessionToken() {
+    const { data } = await client.auth.getSession();
+    return data && data.session ? data.session.access_token : null;
+  },
+
+  async savePushSub({ endpoint, p256dh, auth }) {
+    const { error } = await client.rpc('save_push_sub', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth });
+    if (error) throw error;
   },
 
   async badges() {

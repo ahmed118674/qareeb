@@ -493,7 +493,8 @@ async function viewDiscover(user) {
               btn.disabled = true;
               btn.textContent = 'بيتبعت…';
               try {
-                await DB.sendWave(btn.getAttribute('data-wave'));
+                const wid = await DB.sendWave(btn.getAttribute('data-wave'));
+                if (wid) notifyPeer(wid, 'wave');
                 load();
               } catch (ex) {
                 btn.disabled = false;
@@ -786,6 +787,27 @@ async function viewChat(user, match) {
 
       if (chat.messages.some((m) => !m.mine && !m.seen)) markSeen();
 
+      // تنبيه هادي مرة واحدة، وبس لو هو مستخدم فعلي (بعت قبل كده)
+      try {
+        if (pushAvailable() && Notification.permission === 'default' && !localStorage.getItem('qareeb_push_asked') && chat.messages.some((m) => m.mine)) {
+          const form = app.querySelector('#c');
+          const nudge = document.createElement('div');
+          nudge.className = 'push-nudge';
+          nudge.innerHTML = '<span>فعّل الإشعارات عشان تعرف لو حد رد عليك</span><button type="button" class="btn btn-secondary btn-sm" id="push-on">فعّلها</button><button type="button" class="btn-icon" id="push-x" aria-label="قفل">✕</button>';
+          form.parentNode.insertBefore(nudge, form);
+          nudge.querySelector('#push-x').addEventListener('click', () => {
+            localStorage.setItem('qareeb_push_asked', '1');
+            nudge.remove();
+          });
+          nudge.querySelector('#push-on').addEventListener('click', async () => {
+            const r = await enablePush();
+            localStorage.setItem('qareeb_push_asked', '1');
+            nudge.remove();
+            if (r !== 'ok') showErr(form, 'الإشعارات مش متفعلة. جرّب من حسابي.');
+          });
+        }
+      } catch (e) {}
+
       input.addEventListener('input', () => {
         const now = Date.now();
         if (now - lastTypingSent < 1500) return;
@@ -809,6 +831,7 @@ async function viewChat(user, match) {
           apply(shown.concat([msg]));
           scrollDown();
           if (chatCh) DB.sendChatEvent(chatCh, 'typing', { from: me, stop: true });
+          notifyPeer(chat.id, 'message');
           const p = app.querySelector('#send-err');
           if (p) p.textContent = '';
         } catch (ex) {
@@ -870,6 +893,10 @@ async function viewProfile(user) {
         <div class="list-row">
           <div class="grow"><div style="font-weight:600">نطاق التطبيق</div><div class="muted">${esc(CONFIG.faculty)}</div></div>
         </div>
+        <div class="list-row">
+          <div class="grow"><div style="font-weight:600">الإشعارات</div><div class="muted" id="push-note">${esc(pushNoteText())}</div></div>
+          <button class="btn btn-secondary btn-sm" type="button" id="push-btn">${esc(pushBtnText())}</button>
+        </div>
       </div>
 
       <div class="section-title"><h3>تعديل</h3></div>
@@ -921,6 +948,17 @@ async function viewProfile(user) {
         })
       );
       app.querySelector('#theme').addEventListener('change', (e) => setTheme(e.target.checked));
+      const pushBtn = app.querySelector('#push-btn');
+      if (pushBtn) {
+        pushBtn.addEventListener('click', async () => {
+          pushBtn.disabled = true;
+          const r = await enablePush();
+          pushBtn.disabled = false;
+          const note = app.querySelector('#push-note');
+          if (note) note.textContent = r === 'ok' ? 'مفعّلة على الجهاز ده' : r === 'denied' ? 'مقفولة من إعدادات المتصفح' : pushNoteText();
+          pushBtn.textContent = r === 'ok' ? 'مفعّلة' : 'فعّل';
+        });
+      }
       app.querySelector('#visible').addEventListener('change', async (e) => {
         const sw = e.target;
         const want = sw.checked;
@@ -1065,6 +1103,76 @@ async function startAuthFromQuery() {
   } catch (e) {
     return go('#/login?note=expired'), true;
   }
+}
+
+function urlB64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+function pushAvailable() {
+  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function isStandalone() {
+  return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+}
+
+function isIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+function pushNoteText() {
+  if (!pushAvailable()) {
+    return isIOS() ? 'على الآيفون: زر المشاركة ← «إضافة إلى الشاشة الرئيسية»، وبعدها فعّلها من هنا' : 'المتصفح ده مش بيدعم الإشعارات';
+  }
+  if (Notification.permission === 'granted') return 'مفعّلة على الجهاز ده';
+  if (Notification.permission === 'denied') return 'مقفولة من إعدادات المتصفح';
+  return 'عشان تعرف لو حد رد عليك وانت بره التطبيق';
+}
+
+function pushBtnText() {
+  if (!pushAvailable()) return 'إزاي؟';
+  return Notification.permission === 'granted' ? 'مفعّلة' : 'فعّل';
+}
+
+// بنطلب الإذن بس لما المستخدم يدوس، وعمرنا ما بنكسر الشات لو فشلت
+async function enablePush() {
+  if (!pushAvailable()) return isIOS() ? 'ios' : 'unsupported';
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return 'denied';
+    const reg = await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(CONFIG.vapidPublicKey) });
+    }
+    const j = sub.toJSON();
+    await DB.savePushSub({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    return 'ok';
+  } catch (e) {
+    return 'error';
+  }
+}
+
+// بنبلّغ سيرفر الإشعارات بعد الإرسال. لو فشل، مفيش أي أثر على الشات.
+async function notifyPeer(waveId, kind) {
+  try {
+    if (!DB.sessionToken) return;
+    const token = await DB.sessionToken();
+    if (!token) return;
+    fetch('/api/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: JSON.stringify({ waveId: waveId, kind: kind }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch (e) {}
 }
 
 async function render() {

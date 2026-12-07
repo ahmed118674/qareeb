@@ -40,4 +40,7 @@ export const CONFIG = {
     url: 'https://hmdplcyrzlsabqtlhwnz.supabase.co',
     anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhtZHBsY3lyemxzYWJxdGxod256Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1OTAwMjksImV4cCI6MjExMjE2NjAyOX0.VkJr_OHXG2mxmhQg_L226ajrzSwjHk0iwjxvY_vZ2wY',
   },
+
+  // مفتاح الإشعارات العام (ده آمن إنه يبان — السري في سيرفر Vercel).
+  vapidPublicKey: 'BGd7h7KZa1uagGn5gCGpHuEONO2GBxzCAMbyvC4uv2gOQ9dqTftEIhVcxgN4iZGuK95zHGfjEGX6U_d1f2xul8Q',
 };
