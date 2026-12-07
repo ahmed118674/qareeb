@@ -44,6 +44,19 @@ async function paintTabBadges() {
       }
       el.textContent = n > 99 ? '99+' : String(n);
     });
+    // نقطة على تاب "اتصالات" لما يكون في Wave واصلة لسه محتاجة رد
+    const w = b.waves || 0;
+    app.querySelectorAll('.tabbar a[href="#/connections"]').forEach((a) => {
+      let dot = a.querySelector('.dot');
+      if (!w) { if (dot) dot.remove(); return; }
+      if (!dot) {
+        dot = document.createElement('i');
+        dot.className = 'dot';
+        const ic = a.querySelector('svg');
+        if (ic && ic.nextSibling) a.insertBefore(dot, ic.nextSibling);
+        else a.appendChild(dot);
+      }
+    });
   } catch (e) {}
 }
 
