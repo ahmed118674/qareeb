@@ -946,6 +946,13 @@ function openStoryComposer(blob) {
   });
 }
 
+function storyLikesHtml(story) {
+  const n = story.likes || 0;
+  if (!n) return `<div class="story-views muted">مفيش إعجابات لسه</div>`;
+  const names = (story.likerNames || []).join('، ');
+  return `<div class="story-views"><div style="font-weight:600">❤ ${n} إعجاب</div><div class="muted">${esc(names)}</div></div>`;
+}
+
 function storyViewersHtml(story) {
   const list = story.viewers || [];
   if (!list.length) return `<div class="story-views muted">مفيش حد شافها لسه</div>`;
@@ -996,6 +1003,7 @@ function openStoryViewer(items, idx) {
         ? `<div class="story-photo"><img src="${esc(story.url)}" alt="" /></div>${story.caption ? `<div class="story-cap">${esc(story.caption)}</div>` : ''}`
         : `<div class="story-photo story-text-photo"><div class="story-text-big">${esc(story.caption || '')}</div></div>`
     }
+    ${story.mine ? storyLikesHtml(story) : ''}
     ${story.mine ? storyViewersHtml(story) : ''}
     ${step}
     <div class="story-actions">

@@ -459,7 +459,9 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .story-bar-seg { flex: 1; height: 3px; border-radius: 2px; background: rgba(0,0,0,.15); }
 .story-bar-seg.on { background: var(--primary); }
 
-.story-cap { color: #fff; text-align: center; font-size: 17px; font-weight: 600; line-height: 1.55; padding: 12px 6px 2px; white-space: pre-wrap; word-break: break-word; }
+.story-photo { display: flex; justify-content: center; align-items: center; }
+.story-photo img { max-width: 100%; max-height: 58vh; width: auto; height: auto; object-fit: contain; }
+.story-cap { color: var(--text); text-align: center; font-size: 16px; font-weight: 600; line-height: 1.6; padding: 12px 6px 2px; white-space: pre-wrap; word-break: break-word; }
 
 .presence { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-2); }
 .presence .dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
