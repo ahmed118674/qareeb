@@ -522,15 +522,9 @@ const supabaseApi = {
     const { data: likes } = await client.from('story_likes').select('story_id,user_id');
     const likeRows = likes || [];
     const viewRows = views || [];
-    const likerIds = [...new Set(likeRows.map((l) => l.user_id))];
-    const { data: likerPeople } = likerIds.length
-      ? await client.from('profiles').select('id,name').in('id', likerIds)
-      : { data: [] };
-    const likerName = {};
-    (likerPeople || []).forEach((p) => { likerName[p.id] = p.name || 'حد'; });
     const seenIds = new Set(viewRows.filter((v) => v.viewer_id === me.id).map((v) => v.story_id));
     const rows = (data || []).filter((s) => !hidden.has(s.id));
-    const ids = [...new Set(rows.map((s) => s.user_id).concat(viewRows.map((v) => v.viewer_id)))];
+    const ids = [...new Set(rows.map((s) => s.user_id).concat(viewRows.map((v) => v.viewer_id)).concat(likeRows.map((l) => l.user_id)))];
     const { data: people } = ids.length
       ? await client.from('profiles').select('id,name,avatar_url').in('id', ids)
       : { data: [] };
@@ -546,7 +540,7 @@ const supabaseApi = {
         caption: s.caption || '',
         seen: seenIds.has(s.id),
         likes: likeRows.filter((l) => l.story_id === s.id).length,
-        likerNames: likeRows.filter((l) => l.story_id === s.id).map((l) => likerName[l.user_id] || 'حد'),
+        likerNames: likeRows.filter((l) => l.story_id === s.id).map((l) => (byId[l.user_id] || {}).name || 'حد'),
         liked: likeRows.some((l) => l.story_id === s.id && l.user_id === me.id),
         viewers: viewRows
           .filter((v) => v.story_id === s.id)
