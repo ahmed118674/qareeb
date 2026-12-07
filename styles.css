@@ -144,6 +144,10 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
 .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
 .chip.soft { background: var(--primary-light); border-color: transparent; color: var(--primary-dark); font-size: 12.5px; height: 30px; padding: 0 var(--s3); }
 [data-theme='dark'] .chip.soft { color: var(--text); }
+.chips .chip.extra { display: none; }
+.chips.open .chip.extra { display: inline-flex; }
+.chip-more { border-style: dashed; background: transparent; color: var(--text-2); font-weight: 600; }
+.chip-more:hover { color: var(--text); border-color: var(--text-2); }
 .ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .ic-lg { width: 20px; height: 20px; }
 

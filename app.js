@@ -167,13 +167,32 @@ function showErr(host, msg) {
   host.prepend(p);
 }
 
-function chips(list, selected, attr) {
-  return list
+// الشرائح. لو بعتّ رقم في visible، اللي بعده بيتخبى ورا "شوف أكتر" — واللي مختار بيظهر دايمًا.
+const CHIPS_VISIBLE = 8;
+function chips(list, selected, attr, visible) {
+  const sel = selected || [];
+  const cut = visible && list.length > visible ? visible : 0;
+  const btns = list
     .map(
-      (v) =>
-        `<button type="button" class="chip ${(selected || []).includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${esc(v)}</button>`
+      (v, i) =>
+        `<button type="button" class="chip${cut && i >= cut && !sel.includes(v) ? ' extra' : ''} ${sel.includes(v) ? 'on' : ''}" data-${attr}="${esc(v)}">${esc(v)}</button>`
     )
     .join('');
+  if (!cut) return btns;
+  return `${btns}<button type="button" class="chip chip-more" data-more aria-expanded="false">شوف أكتر</button>`;
+}
+
+// "شوف أكتر / شوف أقل": بيفتح ويقفل الشرائح المخبية من غير إعادة رسم، فالاختيارات بتفضل زي ما هي.
+function bindMoreChips(root) {
+  root.querySelectorAll('[data-more]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const box = b.closest('.chips');
+      if (!box) return;
+      const open = box.classList.toggle('open');
+      b.textContent = open ? 'شوف أقل' : 'شوف أكتر';
+      b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    })
+  );
 }
 
 /* ============================ الشاشات ============================ */
@@ -241,7 +260,7 @@ async function viewSignup() {
           .join('')}</div>
       </div>
       <div class="field"><label>اهتماماتك (٢ لـ ٤)</label>
-        <div class="chips">${chips(CONFIG.interests, data.interests, 'interest')}</div>
+        <div class="chips">${chips(CONFIG.interests, data.interests, 'interest', CHIPS_VISIBLE)}</div>
         <p class="hint" style="margin-top:8px">بنستخدمها عشان نحسب نسبة التوافق.</p>
       </div>
     </div>`;
@@ -264,6 +283,7 @@ async function viewSignup() {
     mount() {
       const root = app;
       const bind = () => {
+        bindMoreChips(root);
         root.querySelectorAll('[data-year]').forEach((b) =>
           b.addEventListener('click', () => {
             data.year = b.getAttribute('data-year');
@@ -1317,7 +1337,7 @@ async function viewProfile(user) {
         <div class="field"><label>سببك</label><div class="chips" id="reasons">
           ${CONFIG.reasons.map((r) => `<button type="button" class="chip ${user.reason === r.id ? 'on' : ''}" data-reason="${r.id}">${esc(r.label)}</button>`).join('')}
         </div></div>
-        <div class="field"><label>اهتماماتك</label><div class="chips" id="ints">${chips(CONFIG.interests, user.interests || [], 'interest')}</div></div>
+        <div class="field"><label>اهتماماتك</label><div class="chips" id="ints">${chips(CONFIG.interests, user.interests || [], 'interest', CHIPS_VISIBLE)}</div></div>
         <button class="btn btn-primary" type="submit">احفظ</button>
         <p class="muted" id="save-note" style="text-align:center;min-height:18px"></p>
       </form>
@@ -1329,6 +1349,7 @@ async function viewProfile(user) {
       let year = user.year;
       let reason = user.reason;
       let interests = [...(user.interests || [])];
+      bindMoreChips(app);
       app.querySelectorAll('[data-year]').forEach((b) =>
         b.addEventListener('click', () => {
           year = b.getAttribute('data-year');
