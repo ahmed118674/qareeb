@@ -237,7 +237,7 @@ const localApi = {
     if (!w || w.status !== 'accepted' || (w.fromId !== me.id && w.toId !== me.id)) return null;
     const other = pub(s.users.find((u) => u.id === (w.fromId === me.id ? w.toId : w.fromId)));
     const messages = s.messages.filter((m) => m.waveId === waveId)
-      .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt }));
+      .map((m) => ({ id: m.id, text: m.text, mine: m.fromId === me.id, createdAt: m.createdAt, seen: !!m.seen }));
     return { id: w.id, user: other, messages };
   },
 
@@ -246,11 +246,28 @@ const localApi = {
     const me = meOf(s);
     const w = s.waves.find((x) => x.id === waveId);
     if (!w || w.status !== 'accepted') throw new Error('الشات مش مفتوح');
-    const m = { id: uid('m'), waveId, fromId: me.id, text, createdAt: now() };
+    const m = { id: uid('m'), waveId, fromId: me.id, text, createdAt: now(), seen: false };
     s.messages.push(m);
     lsWrite(s);
-    return { id: m.id, text: m.text, mine: true, createdAt: m.createdAt };
+    return { id: m.id, text: m.text, mine: true, createdAt: m.createdAt, seen: false };
   },
+
+  async markSeen(waveId) {
+    const s = state();
+    const me = meOf(s);
+    s.messages.forEach((m) => {
+      if (m.waveId === waveId && m.fromId !== me.id) m.seen = true;
+    });
+    lsWrite(s);
+  },
+
+  openChatChannel() {
+    return null;
+  },
+
+  sendChatEvent() {},
+
+  closeChatChannel() {},
 
   async badges() {
     const s = state();
@@ -435,10 +452,10 @@ const supabaseApi = {
     if (w.from_id !== me.id && w.to_id !== me.id) return null;
     const otherId = w.from_id === me.id ? w.to_id : w.from_id;
     const { data: other } = await client.from('profiles').select('id,name,year,reason,interests').eq('id', otherId).single();
-    const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at').eq('wave_id', waveId).order('created_at');
+    const { data: msgs } = await client.from('messages').select('id,from_id,text,created_at,seen').eq('wave_id', waveId).order('created_at');
     return {
       id: w.id, user: other,
-      messages: (msgs || []).map((m) => ({ id: m.id, text: m.text, mine: m.from_id === me.id, createdAt: m.created_at })),
+      messages: (msgs || []).map((m) => ({ id: m.id, text: m.text, mine: m.from_id === me.id, createdAt: m.created_at, seen: !!m.seen })),
     };
   },
 
@@ -446,9 +463,45 @@ const supabaseApi = {
     const me = await myProfile();
     const { data, error } = await client
       .from('messages').insert({ wave_id: waveId, from_id: me.id, text })
-      .select('id,text,created_at').single();
+      .select('id,text,created_at,seen').single();
     if (error) throw error;
-    return { id: data.id, text: data.text, mine: true, createdAt: data.created_at };
+    return { id: data.id, text: data.text, mine: true, createdAt: data.created_at, seen: !!data.seen };
+  },
+
+  // بنعلّم رسايل الطرف التاني إنها اتقريت. أعمدة الـRLS بتسمح باللي بيقرا بس.
+  async markSeen(waveId) {
+    const me = await myProfile();
+    const { error } = await client
+      .from('messages').update({ seen: true })
+      .eq('wave_id', waveId).neq('from_id', me.id).eq('seen', false);
+    if (error) throw error;
+  },
+
+  // قناة الشات للكتابة والقراءة. لو الريالتايم مش متاح بترجع null والشات بيفضل شغال عادي.
+  openChatChannel(waveId, onEvent) {
+    try {
+      if (!client || !client.channel) return null;
+      const ch = client.channel('chat:' + waveId, { config: { broadcast: { self: false } } });
+      ch.on('broadcast', { event: 'typing' }, (msg) => onEvent('typing', (msg && msg.payload) || {}));
+      ch.on('broadcast', { event: 'read' }, (msg) => onEvent('read', (msg && msg.payload) || {}));
+      ch.subscribe(() => {});
+      return ch;
+    } catch (e) {
+      return null;
+    }
+  },
+
+  sendChatEvent(ch, event, payload) {
+    try {
+      if (!ch) return;
+      ch.send({ type: 'broadcast', event, payload });
+    } catch (e) {}
+  },
+
+  closeChatChannel(ch) {
+    try {
+      if (ch && client && client.removeChannel) client.removeChannel(ch);
+    } catch (e) {}
   },
 
   async badges() {

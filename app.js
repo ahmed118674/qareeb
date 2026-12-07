@@ -3,6 +3,7 @@ import { DB } from './db.js';
 
 const app = document.getElementById('app');
 let poll = null;
+let chatCh = null;
 
 /* ============================ أدوات صغيرة ============================ */
 
@@ -665,7 +666,8 @@ async function viewChat(user, match) {
       })}</div></div>`,
     };
   }
-  const bubble = (m) => `<div class="bubble ${m.mine ? 'me' : 'them'}">${esc(m.text)}<span class="t">${clock(m.createdAt)}</span></div>`;
+  const tick = (m) => (m.mine ? `<span class="tick" data-tick="${m.seen ? '1' : '0'}">${m.seen ? '✓✓' : '✓'}</span>` : '');
+  const bubble = (m) => `<div class="bubble ${m.mine ? 'me' : 'them'}" data-id="${esc(m.id)}">${esc(m.text)}<span class="t">${clock(m.createdAt)}${tick(m)}</span></div>`;
   const emptyMsgs = `<div class="empty" style="padding-top:40px"><div class="art">${svg('wave', 'ic-lg')}</div><h3>لسه مفيش كلام</h3><p>قول أهلاً وابدأ انت.</p></div>`;
   const paint = (msgs) => (msgs.length ? msgs.map(bubble).join('') : emptyMsgs);
 
@@ -674,7 +676,7 @@ async function viewChat(user, match) {
       <div class="chat-head">
         <a class="btn-icon" href="#/messages">${svg('back')}</a>
         <div class="avatar sm">${esc(initial(chat.user.name))}</div>
-        <div><div class="name">${esc(chat.user.name)}</div><div class="sub">${esc(chat.user.year || '')}</div></div>
+        <div><div class="name">${esc(chat.user.name)}</div><div class="sub">${esc(chat.user.year || '')}<span class="typing" id="typing" hidden>بيكتب…</span></div></div>
       </div>
       ${offlineBar()}
       <div class="msgs" id="msgs">${paint(chat.messages)}</div>
@@ -687,8 +689,13 @@ async function viewChat(user, match) {
     mount() {
       const list = app.querySelector('#msgs');
       const input = app.querySelector('#m');
+      const typingEl = app.querySelector('#typing');
+      const me = user.id;
       let shown = chat.messages.slice();
       let busy = false;
+      let hideTimer = null;
+      let lastTypingSent = 0;
+      let lastSeenSent = 0;
 
       const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 90;
       const scrollDown = () => {
@@ -696,24 +703,98 @@ async function viewChat(user, match) {
       };
       scrollDown();
 
-      // بنحدّث الرسايل بس. خانة الكتابة وعناصرها مش بتتمس خالص، عشان الكيبورد ميتهزش ولا يقفل.
+      // مؤشر الكتابة: بنغيّر نص عنصر واحد بس، مش بنلمس الشات ولا خانة الكتابة
+      const showTyping = (on) => {
+        if (!typingEl) return;
+        if (!on) {
+          clearTimeout(hideTimer);
+          typingEl.hidden = true;
+          return;
+        }
+        typingEl.hidden = false;
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          typingEl.hidden = true;
+        }, 3500);
+      };
+
+      // علامة "اتقريت" بتتغيّر في مكانها على الرسالة، من غير إعادة رسم
+      const syncTicks = (msgs) => {
+        msgs.forEach((m) => {
+          if (!m.mine) return;
+          const el = list.querySelector('[data-id="' + m.id + '"] .tick');
+          if (!el) return;
+          const want = m.seen ? '1' : '0';
+          if (el.getAttribute('data-tick') !== want) {
+            el.setAttribute('data-tick', want);
+            el.textContent = m.seen ? '✓✓' : '✓';
+          }
+        });
+      };
+
+      // بنعلّم إننا شوفنا رسايل الطرف التاني (وبنبلّغه بالقراءة لو الريالتايم شغال)
+      const markSeen = () => {
+        if (!chat.messages) return;
+        const now = Date.now();
+        if (now - lastSeenSent < 1200) return;
+        lastSeenSent = now;
+        Promise.resolve(DB.markSeen ? DB.markSeen(chat.id) : null)
+          .then(() => {
+            if (chatCh) DB.sendChatEvent(chatCh, 'read', { from: me });
+          })
+          .catch(() => {});
+      };
+
       const apply = (msgs) => {
         const lastShown = shown.length ? shown[shown.length - 1].id : null;
         const lastNew = msgs.length ? msgs[msgs.length - 1].id : null;
-        if (msgs.length === shown.length && lastNew === lastShown) return;
+        if (msgs.length === shown.length && lastNew === lastShown) {
+          syncTicks(msgs);
+          return;
+        }
         const grew = shown.length > 0 && msgs.length > shown.length && msgs[shown.length - 1].id === lastShown;
         if (!grew) {
           const stick = nearBottom();
           list.innerHTML = paint(msgs);
           shown = msgs.slice();
           if (stick) scrollDown();
+          syncTicks(msgs);
+          if (msgs.some((m) => !m.mine && !m.seen)) markSeen();
           return;
         }
         const stick = nearBottom();
-        msgs.slice(shown.length).forEach((m) => list.insertAdjacentHTML('beforeend', bubble(m)));
+        const added = msgs.slice(shown.length);
+        added.forEach((m) => list.insertAdjacentHTML('beforeend', bubble(m)));
         shown = msgs.slice();
         if (stick) scrollDown();
+        syncTicks(msgs);
+        if (added.some((m) => !m.mine && !m.seen)) markSeen();
       };
+
+      const ch = DB.openChatChannel ? DB.openChatChannel(chat.id, (kind, payload) => {
+        if (kind === 'typing') {
+          if (!payload || payload.from === me) return;
+          showTyping(!payload.stop);
+        } else if (kind === 'read') {
+          list.querySelectorAll('.tick[data-tick="0"]').forEach((el) => {
+            el.setAttribute('data-tick', '1');
+            el.textContent = '✓✓';
+          });
+        }
+      }) : null;
+      chatCh = ch;
+
+      if (chat.messages.some((m) => !m.mine && !m.seen)) markSeen();
+
+      input.addEventListener('input', () => {
+        const now = Date.now();
+        if (now - lastTypingSent < 1500) return;
+        lastTypingSent = now;
+        if (chatCh) DB.sendChatEvent(chatCh, 'typing', { from: me });
+      });
+      input.addEventListener('blur', () => {
+        if (chatCh) DB.sendChatEvent(chatCh, 'typing', { from: me, stop: true });
+      });
 
       app.querySelector('#c').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -724,9 +805,10 @@ async function viewChat(user, match) {
         try {
           const sent = await DB.sendMessage(chat.id, text);
           input.value = '';
-          const msg = sent || { id: 'local-' + Date.now(), text, mine: true, createdAt: new Date().toISOString() };
+          const msg = sent || { id: 'local-' + Date.now(), text, mine: true, createdAt: new Date().toISOString(), seen: false };
           apply(shown.concat([msg]));
           scrollDown();
+          if (chatCh) DB.sendChatEvent(chatCh, 'typing', { from: me, stop: true });
           const p = app.querySelector('#send-err');
           if (p) p.textContent = '';
         } catch (ex) {
@@ -989,6 +1071,10 @@ async function render() {
   if (poll) {
     clearInterval(poll);
     poll = null;
+  }
+  if (chatCh) {
+    DB.closeChatChannel(chatCh);
+    chatCh = null;
   }
   if (await startAuthFromQuery()) return;
   if (isAuthHash()) return finishAuthLink();

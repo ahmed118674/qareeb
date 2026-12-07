@@ -144,3 +144,26 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- مؤشر القراءة: عمود واحد على الرسالة + سياسة بتسمح للطرف التاني يعلّمها مقروءة
+alter table public.messages add column if not exists seen boolean not null default false;
+
+drop policy if exists "messages mark seen" on public.messages;
+create policy "messages mark seen" on public.messages
+  for update to authenticated using (
+    from_id <> auth.uid()
+    and exists (
+      select 1 from public.waves w
+      where w.id = wave_id
+        and w.status = 'accepted'
+        and (w.from_id = auth.uid() or w.to_id = auth.uid())
+    )
+  ) with check (
+    from_id <> auth.uid()
+    and exists (
+      select 1 from public.waves w
+      where w.id = wave_id
+        and w.status = 'accepted'
+        and (w.from_id = auth.uid() or w.to_id = auth.uid())
+    )
+  );

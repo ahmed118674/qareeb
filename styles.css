@@ -324,3 +324,9 @@ h3 { font-size: 16px; font-weight: 600; margin: 0; }
   color: var(--warning); background: rgba(245, 158, 11, .1); border: 1px solid rgba(245, 158, 11, .25);
   border-radius: 999px; padding: 3px var(--s2); flex: none; white-space: nowrap;
 }
+
+/* مؤشر الكتابة وعلامة القراءة */
+.typing { color: var(--primary); font-size: 12px; font-weight: 600; margin-inline-start: 6px; }
+.bubble .tick { margin-inline-start: 6px; font-size: 10.5px; }
+.bubble.me .tick { color: rgba(255, 255, 255, .7); }
+.bubble.me .tick[data-tick="1"] { color: #fff; font-weight: 700; }
