@@ -1410,6 +1410,21 @@ async function viewConnections() {
     mount() {
       const slot = app.querySelector('#slot');
       if (!slot) return;
+      // مستمع واحد على الحاوية: القايمة بتترسم من الكاش في أكتر من حالة، فالربط بالعناصر نفسها بيضيع
+      slot.addEventListener('click', async (e) => {
+        const acc = e.target.closest('[data-accept]');
+        const dec = e.target.closest('[data-decline]');
+        const btn = acc || dec;
+        if (!btn || btn.disabled) return;
+        btn.disabled = true;
+        try {
+          await DB.respondWave(btn.getAttribute(acc ? 'data-accept' : 'data-decline'), !!acc);
+          load();
+        } catch (ex) {
+          btn.disabled = false;
+          showErr(slot, acc ? 'مش قادرين نقبل الطلب دلوقتي. جرب تاني.' : 'مش قادرين نرفض الطلب دلوقتي. جرب تاني.');
+        }
+      });
       const row = (w, right) => `<div class="list-row">
             <div class="avatar sm">${esc(initial(w.user.name))}</div>
             <div class="grow"><div style="font-weight:600">${esc(w.user.name)}</div>
@@ -1447,39 +1462,12 @@ async function viewConnections() {
                     .join('')}</div>`
                 : `<p class="muted">مفيش اتصالات لسه.</p>`
             }`;
-      const bind = () => {
-        slot.querySelectorAll('[data-accept]').forEach((b) =>
-          b.addEventListener('click', async () => {
-            b.disabled = true;
-            try {
-              await DB.respondWave(b.getAttribute('data-accept'), true);
-              load();
-            } catch (ex) {
-              b.disabled = false;
-              showErr(slot, 'مش قادرين نقبل الطلب دلوقتي. جرب تاني.');
-            }
-          })
-        );
-        slot.querySelectorAll('[data-decline]').forEach((b) =>
-          b.addEventListener('click', async () => {
-            b.disabled = true;
-            try {
-              await DB.respondWave(b.getAttribute('data-decline'), false);
-              load();
-            } catch (ex) {
-              b.disabled = false;
-              showErr(slot, 'مش قادرين نرفض الطلب دلوقتي. جرب تاني.');
-            }
-          })
-        );
-      };
       // بنغيّر الشاشة بس لو حاجة اتغيرت فعلاً، عشان ضغطة المستخدم ماتضيعش
       const paint = (data) => {
         const html = build(data);
         if (html === connCache) return;
         connCache = html;
         slot.innerHTML = html;
-        bind();
       };
       const load = async (quiet = false) => {
         try {
